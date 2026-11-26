@@ -10,6 +10,7 @@ import org.junit.runners.Suite;
         ComboCoreFormatterNoBlankLinesSpecTest.class,
         FormatterModifiedAST.class,
         MergeFormatterCoreTest.class,
+        BlockQuoteLastChildPrefixFormatterTest.class,
 })
 public class CoreFormatterTestSuite {
 }

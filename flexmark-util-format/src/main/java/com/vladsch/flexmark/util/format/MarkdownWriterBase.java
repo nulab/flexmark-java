@@ -57,6 +57,8 @@ public abstract class MarkdownWriterBase<T extends MarkdownWriterBase<T, N, C>, 
         BasedSequence replacedPrefix = lastBlockQuoteChildPrefix(prefix);
         if (!replacedPrefix.equals(prefix)) {
             // Needed to not add block quote prefix to trailing blank lines
+            // a pending text line takes its prefix when it is ended, so end it before the prefix is replaced
+            appendable.line();
             appendable.setPrefix(replacedPrefix, false);
             appendable.blankLine(count);
             appendable.setPrefix(prefix, false);
