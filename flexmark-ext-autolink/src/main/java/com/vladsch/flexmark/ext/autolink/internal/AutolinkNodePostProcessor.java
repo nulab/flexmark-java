@@ -106,14 +106,8 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
 
         ReplacedTextMapper textMapper = new ReplacedTextMapper(original);
 
-        BasedSequence unescapedHtml = original;
-        
-        if (!htmlEntities.isEmpty()) {
-            // need to replace all HTML entities in html entity regions
-            unescapedHtml = Escaping.unescapeHtml(original, htmlEntities, textMapper);
-        }
-        
-        BasedSequence literal = Escaping.unescape(unescapedHtml, textMapper);
+        // decodes the absorbed HTML entities too, they must not be decoded before this or "&amp;#65;" becomes "A"
+        BasedSequence literal = Escaping.unescape(original, textMapper);
 
         if (intellijDummyIdentifier) {
             literal = Escaping.removeAll(literal, "\u001f", textMapper);

@@ -88,4 +88,14 @@ public class AutolinkHtmlEntityTest {
         assertRendering("a&amp;b@c.com", "<p><a href=\"mailto:a&amp;b@c.com\">a&amp;b@c.com</a></p>\n");
         assertRendering("a@b.com&amp;", "<p><a href=\"mailto:a@b.com\">a@b.com</a>&amp;</p>\n");
     }
+
+    @Test
+    public void escapedEntityInLink_isDecodedOnce() {
+        // "&amp;#65;" is the text "&#65;" and links like "http://a.com/&#65;" (the trailing ";" is left out of the link),
+        // wherever the paragraph starts
+        String html = "<a href=\"http://a.com/&amp;#65\">http://a.com/&amp;#65</a>;";
+        assertRendering("http://a.com/&amp;#65;", "<p>" + html + "</p>\n");
+        assertRendering("para\n\nhttp://a.com/&amp;#65;", "<p>para</p>\n<p>" + html + "</p>\n");
+        assertRendering("foo *bar* http://a.com/&amp;#65;", "<p>foo <em>bar</em> " + html + "</p>\n");
+    }
 }
