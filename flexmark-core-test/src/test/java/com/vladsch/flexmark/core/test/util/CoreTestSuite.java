@@ -22,6 +22,7 @@ import org.junit.runners.Suite;
         SpecialInputTest.class,
         UsageExampleTest.class,
         TextCollectingVisitorTest.class,
+        UndefinedFullReferenceTextTest.class,
         HtmlDeepParserTest.class,
         HtmlEmbeddedAttributeTest.class,
 })

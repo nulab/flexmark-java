@@ -942,9 +942,9 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                                     index = beforeLabel;
                                 } else {
                                     // undefined ref, create a tentative one but only if does not contain any other link refs
+                                    // NOTE: ref is the second label, so this is still a full reference and not a bare one
                                     boolean containsLinks = containsLinkRefs(ref, opener.getNode().getNext(), null);
                                     if (!containsLinks) {
-                                        refIsBare = true;
                                         isLinkOrImage = true;
                                     }
                                 }
