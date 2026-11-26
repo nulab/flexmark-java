@@ -197,7 +197,7 @@ public class HeadingParser extends AbstractBlockParser {
                         BlockContent content = new BlockContent();
                         content.addAll(matchedBlockParser.getParagraphLines(), matchedBlockParser.getParagraphEolLengths());
                         BasedSequence headingText = content.getContents().trim();
-                        BasedSequence closingMarker = line.trim();
+                        BasedSequence closingMarker = trySequence.subSequence(matcher.start(), matcher.end()).trim();
 
                         HeadingParser headingParser = new HeadingParser(level);
                         headingParser.block.setText(headingText);

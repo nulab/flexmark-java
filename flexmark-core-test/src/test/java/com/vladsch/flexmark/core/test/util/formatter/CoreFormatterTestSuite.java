@@ -11,6 +11,7 @@ import org.junit.runners.Suite;
         FormatterModifiedAST.class,
         MergeFormatterCoreTest.class,
         BlockQuoteLastChildPrefixFormatterTest.class,
+        SetextHeadingInBlockQuoteFormatterTest.class,
 })
 public class CoreFormatterTestSuite {
 }
