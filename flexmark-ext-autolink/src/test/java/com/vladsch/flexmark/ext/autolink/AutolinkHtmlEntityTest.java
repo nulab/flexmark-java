@@ -6,6 +6,7 @@ import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Document;
 import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.MutableDataSet;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -93,14 +94,27 @@ public class AutolinkHtmlEntityTest {
 
     @Test
     public void entityInLink_hrefLikeInlineLink() {
-        // the href is rendered from the decoded URL like the href of an inline link with the same destination; the
-        // attribute escaping keeps entity-like text, so "&amp;lt;" ends up as "&lt;" in both
+        // the href is rendered from the decoded URL like the href of an inline link with the same destination. Both are
+        // wrong for "&amp;lt;" (known bug, see entityInLink_hrefIsEscapedPerSpec): the attribute escaping keeps
+        // entity-like text, so the href is "&lt;x" where the spec gives "&amp;lt;x"
         String[] urls = { "http://a.com/?a=1&amp;b=2", "http://a.com/&#38;x", "http://a.com/&amp;lt;x" };
         for (String url : urls) {
             String autolink = RENDERER.render(PARSER.parse(url));
             String inlineLink = RENDERER.render(PARSER.parse("[a](" + url + ")"));
             assertEquals(url, inlineLink.substring(0, inlineLink.indexOf('>')), autolink.substring(0, autolink.indexOf('>')));
         }
+    }
+
+    @Ignore("known bug: HtmlAppendableBase escapes attribute values with preserveEntities=true, so the decoded \"&lt;\" is written as is")
+    @Test
+    public void entityInLink_hrefIsEscapedPerSpec() {
+        // "&amp;lt;x" decodes to the URL text "&lt;x" (CommonMark entity references in link destinations), and an HTML
+        // attribute must escape that "&" as "&amp;"; otherwise a browser reads the href as "<x"
+        String expectedHref = "href=\"http://a.com/&amp;lt;x\"";
+        String autolink = RENDERER.render(PARSER.parse("http://a.com/&amp;lt;x"));
+        String inlineLink = RENDERER.render(PARSER.parse("[a](http://a.com/&amp;lt;x)"));
+        assertEquals("<p><a " + expectedHref + ">http://a.com/&amp;lt;x</a></p>\n", autolink);
+        assertEquals("<p><a " + expectedHref + ">a</a></p>\n", inlineLink);
     }
 
     @Test
