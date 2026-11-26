@@ -215,7 +215,8 @@ public class TableParagraphPreProcessor implements ParagraphPreProcessor {
         for (BasedSequence rowLine : tableLines) {
             int rowNumber = tableRows.size();
 
-            BasedSequence fullRowLine = block.getLineIndent(rowNumber) <= blockIndent ? rowLine.trimEOL() : rowLine.baseSubSequence(rowLine.getStartOffset() - (block.getLineIndent(rowNumber) - blockIndent), rowLine.getEndOffset() - rowLine.eolEndLength());
+            int extraIndent = block.getLineIndent(rowNumber) - blockIndent;
+            BasedSequence fullRowLine = extraIndent <= 0 ? rowLine.trimEOL() : rowLine.baseSubSequence(rowLine.getStartOffset() - indentCharacters(rowLine, extraIndent), rowLine.getEndOffset() - rowLine.eolEndLength());
             boolean isSeparator = rowNumber == separatorLineNumber;
             TableRow tableRow = new TableRow(fullRowLine);
             int tableRowNumber;
@@ -379,6 +380,29 @@ public class TableParagraphPreProcessor implements ParagraphPreProcessor {
         block.insertBefore(tableBlock);
         state.blockAdded(tableBlock);
         return tableBlock.getChars().length();
+    }
+
+    /**
+     * Number of characters in front of a row line that make up its extra indent.
+     * <p>
+     * Line indents are measured in columns, but a tab is a single character spanning up to 4 columns, so subtracting the
+     * indent from the row's offset would reach into the previous line or a block quote marker. Step back over at most
+     * as many characters as there are indent columns, and only over the spaces and tabs actually in front of the row.
+     *
+     * @param rowLine       row line without its indent
+     * @param indentColumns extra indent of the row, in columns
+     * @return number of whitespace characters immediately before the row line to include in the row
+     */
+    private static int indentCharacters(BasedSequence rowLine, int indentColumns) {
+        BasedSequence base = rowLine.getBaseSequence();
+        int startOffset = rowLine.getStartOffset();
+        int count = 0;
+        while (count < indentColumns && count < startOffset) {
+            char c = base.charAt(startOffset - count - 1);
+            if (c != ' ' && c != '\t') break;
+            count++;
+        }
+        return count;
     }
 
     List<Node> cleanUpInlinedSeparators(InlineParser inlineParser, TableRow tableRow, List<Node> sepList) {
