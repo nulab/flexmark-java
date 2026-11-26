@@ -87,6 +87,20 @@ public class AutolinkHtmlEntityTest {
     public void entityInMailLink() {
         assertRendering("a&amp;b@c.com", "<p><a href=\"mailto:a&amp;b@c.com\">a&amp;b@c.com</a></p>\n");
         assertRendering("a@b.com&amp;", "<p><a href=\"mailto:a@b.com\">a@b.com</a>&amp;</p>\n");
+        assertRendering("a@b.co&#109;", "<p><a href=\"mailto:a@b.com\">a@b.com</a></p>\n");
+        assertRendering("x a@b.co&#109; y", "<p>x <a href=\"mailto:a@b.com\">a@b.com</a> y</p>\n");
+    }
+
+    @Test
+    public void entityInLink_hrefLikeInlineLink() {
+        // the href is rendered from the decoded URL like the href of an inline link with the same destination; the
+        // attribute escaping keeps entity-like text, so "&amp;lt;" ends up as "&lt;" in both
+        String[] urls = { "http://a.com/?a=1&amp;b=2", "http://a.com/&#38;x", "http://a.com/&amp;lt;x" };
+        for (String url : urls) {
+            String autolink = RENDERER.render(PARSER.parse(url));
+            String inlineLink = RENDERER.render(PARSER.parse("[a](" + url + ")"));
+            assertEquals(url, inlineLink.substring(0, inlineLink.indexOf('>')), autolink.substring(0, autolink.indexOf('>')));
+        }
     }
 
     @Test
