@@ -379,7 +379,9 @@ public class TableParagraphPreProcessor implements ParagraphPreProcessor {
 
         block.insertBefore(tableBlock);
         state.blockAdded(tableBlock);
-        return tableBlock.getChars().length();
+        // the caller cuts the paragraph at this position from the paragraph's start, which can be before the table's
+        // start: after a reference definition was removed in a block quote, the paragraph starts at the next line's prefix
+        return tableBlock.getEndOffset() - block.getStartOffset();
     }
 
     /**

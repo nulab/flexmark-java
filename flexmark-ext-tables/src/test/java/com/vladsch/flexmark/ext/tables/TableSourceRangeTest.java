@@ -117,4 +117,52 @@ public class TableSourceRangeTest {
         assertEquals(expected, render("- a|b\n  ---|---\n    c|d"));
         assertEquals(expected, render("- a|b\n  ---|---\n\tc|d"));
     }
+
+    // In a block quote, a paragraph left after a reference definition starts at the next line's quote marker, before the
+    // table: the paragraph must be cut at the table's end, not at the table's length from the paragraph's start.
+
+    @Test
+    public void tableAfterReferenceInBlockQuote_leavesNoParagraph() {
+        String expected = "" +
+                "<blockquote>\n" +
+                "<table>\n" +
+                "<thead></thead>\n" +
+                "<tbody></tbody>\n" +
+                "</table>\n" +
+                "</blockquote>\n";
+        assertEquals(expected, render(">---|---"));
+        assertEquals(expected, render(">[a]:/\n>---|---"));
+    }
+
+    @Test
+    public void indentedTableAfterReferenceInBlockQuote_doesNotDuplicateRow() {
+        String expected = "<blockquote>\n" + EMPTY_HEAD_ONE_EMPTY_CELL.replace("<td></td>", "<td>1</td>") + "</blockquote>\n";
+        assertEquals(expected, render(">   ---|\n1 |\n"));
+        assertEquals(expected, render(">[r]:\"\n>   ---|\n1 |\n"));
+        assertEquals(expected, render(">   ---|\r\n1 |\r\n"));
+        assertEquals(expected, render(">[r]:\"\r\n>   ---|\r\n1 |\r\n"));
+    }
+
+    @Test
+    public void tableWithHeaderAfterReferenceInBlockQuote_leavesNoParagraph() {
+        String expected = "<blockquote>\n" + TABLE_AB_CD.replace(">c<", ">1<").replace(">d<", ">2<") + "</blockquote>\n";
+        assertEquals(expected, render(">a|b\n>---|---\n>1|2"));
+        assertEquals(expected, render(">[a]:/\n>a|b\n>---|---\n>1|2"));
+    }
+
+    @Test
+    public void paragraphAfterTableAfterReferenceInBlockQuote_isKept() {
+        String expected = "" +
+                "<blockquote>\n" +
+                "<table>\n" +
+                "<thead>\n" +
+                "<tr><th>a</th><th>b</th></tr>\n" +
+                "</thead>\n" +
+                "<tbody></tbody>\n" +
+                "</table>\n" +
+                "<p>text</p>\n" +
+                "</blockquote>\n";
+        assertEquals(expected, render(">a|b\n>---|---\n>text"));
+        assertEquals(expected, render(">[a]:/\n>a|b\n>---|---\n>text"));
+    }
 }
