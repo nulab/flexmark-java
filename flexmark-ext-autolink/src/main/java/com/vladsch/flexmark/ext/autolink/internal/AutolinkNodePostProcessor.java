@@ -167,6 +167,9 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             if (isIgnoredLinkPrefix(linkText)) continue;
 
             int startOffset = textMapper.originalOffset(link.getBeginIndex());
+            // the link can end with a decoded HTML entity character, which has no source offset of its own,
+            // so the source end of the link is mapped from the end index and includes all of the entity's source text
+            int endOffset = textMapper.originalOffset(link.getBeginIndex() + linkText.length());
             processedNode = true;
 
             if (lastEscaped == 0 && firstNode != lastNode) {
@@ -195,7 +198,8 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
                 state.nodeAdded(node1);
             }
 
-            BasedSequence linkChars = linkText.baseSubSequence(linkText.getStartOffset(), linkText.getEndOffset());
+            BasedSequence linkSource = original.subSequence(startOffset, endOffset);
+            BasedSequence linkChars = linkSource.baseSubSequence(linkSource.getStartOffset(), linkSource.getEndOffset());
             Text contentNode = new Text(linkChars);
             LinkNode linkNode;
 
@@ -217,7 +221,7 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             }
             state.nodeAddedWithChildren(linkNode);
 
-            lastEscaped = textMapper.originalOffset(link.getBeginIndex() + linkText.length());
+            lastEscaped = endOffset;
         }
 
         if (lastEscaped > 0) {

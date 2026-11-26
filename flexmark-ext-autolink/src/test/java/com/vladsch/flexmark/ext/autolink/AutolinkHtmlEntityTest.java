@@ -43,6 +43,47 @@ public class AutolinkHtmlEntityTest {
     }
 
     @Test
+    public void entityEndingLink_isKeptInLink() {
+        assertRendering("h://&#65;", "<p><a href=\"h://A\">h://A</a></p>\n");
+        assertRendering("h://&amp;", "<p><a href=\"h://&amp;\">h://&amp;</a></p>\n");
+        assertRendering("h://&#5;", "<p><a href=\"h://\u0005\">h://\u0005</a></p>\n");
+        assertRendering("www.a.com&amp;", "<p><a href=\"http://www.a.com&amp;\">www.a.com&amp;</a></p>\n");
+        assertRendering("h://&amp;&amp;", "<p><a href=\"h://&amp;&amp;\">h://&amp;&amp;</a></p>\n");
+        assertRendering("h://a&#x1F600;", "<p><a href=\"h://a\uD83D\uDE00\">h://a\uD83D\uDE00</a></p>\n");
+    }
+
+    @Test
+    public void entityEndingLink_isKeptInLink_notAtDocumentStart() {
+        assertRendering("x http://a.com&amp; y", "<p>x <a href=\"http://a.com&amp;\">http://a.com&amp;</a> y</p>\n");
+        assertRendering("foo *bar* http://a.com&amp;", "<p>foo <em>bar</em> <a href=\"http://a.com&amp;\">http://a.com&amp;</a></p>\n");
+        assertRendering("para\n\nhttp://a.com&#65;", "<p>para</p>\n<p><a href=\"http://a.comA\">http://a.comA</a></p>\n");
+    }
+
+    @Test
+    public void entityAfterUrl_isTextAfterLink() {
+        assertRendering("http://a.com&#5;", "<p><a href=\"http://a.com\">http://a.com</a>\u0005</p>\n");
+        assertRendering("http://a.com&quot; b", "<p><a href=\"http://a.com\">http://a.com</a>&quot; b</p>\n");
+        assertRendering("foo *bar* http://a.com&#5;x", "<p>foo <em>bar</em> <a href=\"http://a.com\">http://a.com</a>\u0005x</p>\n");
+    }
+
+    @Test
+    public void entity_linksLikeItsCharacter() {
+        // whether an entity is part of the link is decided on its decoded character, as if that character was typed
+        String[][] pairs = {
+                { "h://&#65;", "h://A" },
+                { "h://&amp;", "h://&" },
+                { "h://&#5;", "h://\u0005" },
+                { "http://a.com&#5;", "http://a.com\u0005" },
+                { "http://a.com&quot; b", "http://a.com\" b" },
+                { "x http://a.com&amp; y", "x http://a.com& y" },
+                { "foo *bar* http://a.com&#65;b", "foo *bar* http://a.comAb" },
+        };
+        for (String[] pair : pairs) {
+            assertEquals(pair[0], RENDERER.render(PARSER.parse(pair[1])), RENDERER.render(PARSER.parse(pair[0])));
+        }
+    }
+
+    @Test
     public void entityInMailLink() {
         assertRendering("a&amp;b@c.com", "<p><a href=\"mailto:a&amp;b@c.com\">a&amp;b@c.com</a></p>\n");
         assertRendering("a@b.com&amp;", "<p><a href=\"mailto:a@b.com\">a@b.com</a>&amp;</p>\n");
