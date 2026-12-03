@@ -142,6 +142,16 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void whiteSpaceInReferenceLabelIsKept() {
+        assertFormatted("[- ]", "[- ]\n");
+        assertFormatted("[\\ ]", "[\\ ]\n");
+        assertFormatted("![- ]", "![- ]\n");
+        assertFormatted("[a][\\ ]", "[a][\\ ]\n");
+        assertFormatted("![ x ]\n\n[ x ]: /u", "![ x ]\n\n[ x ]: /u\n\n");
+        assertFormatted("[a][ x ]\n\n[ x ]: /u", "[a][ x ]\n\n[ x ]: /u\n\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

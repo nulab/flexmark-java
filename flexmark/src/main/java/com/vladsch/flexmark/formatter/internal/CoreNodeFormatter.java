@@ -1188,7 +1188,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
@@ -1201,7 +1203,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
@@ -1238,8 +1242,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
-                    FormatterUtils.appendWhiteSpaceBetween(markdown, node.getReferenceOpeningMarker(), node.getReference(), true, false, false);
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     appendReference(node.getReference(), context, markdown);
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
@@ -1256,8 +1261,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
-                    FormatterUtils.appendWhiteSpaceBetween(markdown, node.getReferenceOpeningMarker(), node.getReference(), true, false, false);
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
