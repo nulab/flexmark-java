@@ -102,6 +102,34 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void lazyContinuationLineIsNotSetextUnderline() {
+        assertFormatted("- _\n=", "- _\n      =\n\n");
+        assertFormatted("> a\n=", "> a\n>     =\n\n");
+    }
+
+    @Test
+    public void indentedContinuationLineDoesNotStartBlock() {
+        assertFormatted("a\n    - b", "a\n    - b\n");
+        assertFormatted("]\n    -", "]\n    -\n");
+        assertFormatted("a\n    # b", "a\n    # b\n");
+        assertFormatted("a\n    > b", "a\n    > b\n");
+        assertFormatted("a\n    1. b", "a\n    1. b\n");
+        assertFormatted("a\n    ***", "a\n    ***\n");
+        assertFormatted("a\n    ```", "a\n    ```\n");
+        assertFormatted("a\n    <div>", "a\n    <div>\n");
+        assertFormatted("a\\\n    - b", "a\\\n    - b\n");
+        assertFormatted("*a\n    - b*", "*a\n    - b*\n");
+        assertFormatted("Foo\n    - b\n===", "Foo\n    - b\n=======\n\n");
+    }
+
+    @Test
+    public void continuationLineThatCannotStartBlockIsUnchanged() {
+        assertFormatted("a\n2. b", "a\n2. b\n");
+        assertFormatted("a\n    <b>x</b>", "a\n<b>x</b>\n");
+        assertFormatted("a\n    b", "a\nb\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

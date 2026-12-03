@@ -29,6 +29,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.vladsch.flexmark.formatter.FormatterUtils.LIST_ITEM_SPACING;
@@ -648,6 +649,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     private void render(SoftLineBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (formatterOptions.keepSoftLineBreaks || formatterOptions.rightMargin > 0) {
             markdown.append(node.getChars());
+            indentContinuationLineBlockStart(node, context, markdown);
         } else if (!markdown.isPendingSpace()) {
             // need to add a space
             markdown.append(' ');
@@ -656,15 +658,72 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     private void render(HardLineBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (formatterOptions.keepHardLineBreaks) {
-            if (context.getRenderPurpose() == FORMAT) {
-                markdown.append(node.getChars());
-            } else {
-                markdown.append(node.getChars());
-            }
+            markdown.append(node.getChars());
+            indentContinuationLineBlockStart(node, context, markdown);
         } else if (!markdown.isPendingSpace()) {
             // need to add a space
             markdown.append(' ');
         }
+    }
+
+    // the start of a block, or a setext heading underline, when it is the first non-blank text of a paragraph continuation line
+    private static final Pattern CONTINUATION_BLOCK_START = Pattern.compile("^(?:"
+            + "(?:=+|-+)[ \\t]*$" // setext heading underline
+            + "|(?:(?:\\*[ \\t]*){3,}|(?:-[ \\t]*){3,}|(?:_[ \\t]*){3,})$" // thematic break
+            + "|[-+*][ \\t]+\\S" // bullet list item, which is not empty
+            + "|1[.)][ \\t]+\\S" // ordered list item, which starts with 1 and is not empty
+            + "|#{1,6}(?:[ \\t]|$)" // ATX heading
+            + "|>" // block quote
+            + "|`{3,}|~{3,}" // fenced code
+            + "|<(?:script|pre|style|textarea)(?:\\s|>|$)|<!--|<[?]|<![A-Za-z]|<!\\[CDATA\\[" // HTML block types 1 to 5
+            + ")", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A paragraph continuation line is written at the indent of its container, while in the source it could be a lazy
+     * continuation line or be indented by 4 or more columns. If its text would then start a block or underline a setext
+     * heading, indent it by 4 columns, so it stays a continuation line.
+     */
+    private void indentContinuationLineBlockStart(Node node, NodeFormatterContext context, MarkdownWriter markdown) {
+        if (context.getRenderPurpose() != FORMAT || formatterOptions.rightMargin > 0) return;
+
+        BasedSequence text = continuationLineText(node);
+        if (text != null && (CONTINUATION_BLOCK_START.matcher(text).find() || isHtmlBlockTagStart(text, context))) {
+            markdown.pushOptions().preserveSpaces().append("    ").popOptions();
+        }
+    }
+
+    // source text of the line after a line break, without its container prefixes and indent
+    private static @Nullable BasedSequence continuationLineText(Node node) {
+        Node block = node.getParent();
+        while (block != null && !(block instanceof Block)) block = block.getParent();
+
+        if (block instanceof ContentNode) {
+            for (BasedSequence line : ((ContentNode) block).getContentLines()) {
+                if (line.getStartOffset() >= node.getEndOffset()) {
+                    return line.trim();
+                }
+            }
+        }
+
+        // a block without content lines, such as a setext heading
+        Node next = node.getNext();
+        if (next == null) return null;
+        BasedSequence base = next.getChars().getBaseSequence();
+        int start = next.getStartOffset();
+        return base.subSequence(start, base.endOfLine(start)).trim();
+    }
+
+    private static final Pattern HTML_TAG_NAME = Pattern.compile("^</?([A-Za-z][A-Za-z0-9-]*)(?:\\s|/?>|$)");
+
+    // HTML block type 6
+    private static boolean isHtmlBlockTagStart(BasedSequence text, NodeFormatterContext context) {
+        Matcher matcher = HTML_TAG_NAME.matcher(text);
+        if (!matcher.find()) return false;
+        String tag = matcher.group(1);
+        for (String blockTag : Parser.HTML_BLOCK_TAGS.get(context.getOptions())) {
+            if (blockTag.equalsIgnoreCase(tag)) return true;
+        }
+        return false;
     }
 
     static final TranslationPlaceholderGenerator htmlEntityPlaceholderGenerator = index -> String.format(Locale.US, "&#%d;", index);
