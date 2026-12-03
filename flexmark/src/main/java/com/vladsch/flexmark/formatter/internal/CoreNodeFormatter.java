@@ -847,6 +847,10 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     private void renderAutoLink(DelimitedLinkNode node, NodeFormatterContext context, MarkdownWriter markdown, String prefix, String suffix) {
         if (context.isTransformingText()) {
+            // the placeholder is restored verbatim as markdown, so it holds the link source, not the entity decoded text
+            BasedSequence linkSource = node.getOpeningMarker().isNull() ? node.getChars()
+                    : node.getChars().baseSubSequence(node.getOpeningMarker().getEndOffset(), node.getClosingMarker().getStartOffset());
+
             switch (context.getRenderPurpose()) {
                 case TRANSLATION_SPANS:
                     if (node.getOpeningMarker().isNull()) {
@@ -858,18 +862,18 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                             return s;
                         }, () -> {
                             markdown.append("<");
-                            markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                            markdown.appendNonTranslating(prefix, linkSource, suffix);
                             markdown.append(">");
                         });
                     } else {
                         markdown.append("<");
-                        markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                        markdown.appendNonTranslating(prefix, linkSource, suffix);
                         markdown.append(">");
                     }
                     break;
                 case TRANSLATED_SPANS:
                     markdown.append("<");
-                    markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                    markdown.appendNonTranslating(prefix, linkSource, suffix);
                     markdown.append(">");
                     break;
 

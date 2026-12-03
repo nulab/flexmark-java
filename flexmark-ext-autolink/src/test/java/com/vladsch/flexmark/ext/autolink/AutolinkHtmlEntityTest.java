@@ -1,15 +1,21 @@
 package com.vladsch.flexmark.ext.autolink;
 
 import com.vladsch.flexmark.formatter.Formatter;
+import com.vladsch.flexmark.formatter.RenderPurpose;
+import com.vladsch.flexmark.formatter.TranslationHandler;
 import com.vladsch.flexmark.html.HtmlRenderer;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Document;
+import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.MutableDataSet;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.function.Function;
 
 import static org.junit.Assert.assertEquals;
 
@@ -23,6 +29,12 @@ public class AutolinkHtmlEntityTest {
     final private static Parser PARSER = Parser.builder(OPTIONS).build();
     final private static HtmlRenderer RENDERER = HtmlRenderer.builder(OPTIONS).build();
     final private static Formatter FORMATTER = Formatter.builder(OPTIONS).build();
+    // same as TranslationFormatterSpecTest
+    final private static DataHolder TRANSLATION_OPTIONS = new MutableDataSet(OPTIONS)
+            .set(Parser.HTML_FOR_TRANSLATOR, true)
+            .set(Parser.PARSE_INNER_HTML_COMMENTS, true)
+            .set(Formatter.MAX_TRAILING_BLANK_LINES, 0)
+            .toImmutable();
 
     private static void assertRendering(String markdown, String expectedHtml) {
         Document document = PARSER.parse(markdown);
@@ -125,5 +137,42 @@ public class AutolinkHtmlEntityTest {
         assertRendering("http://a.com/&amp;#65;", "<p>" + html + "</p>\n");
         assertRendering("para\n\nhttp://a.com/&amp;#65;", "<p>para</p>\n<p>" + html + "</p>\n");
         assertRendering("foo *bar* http://a.com/&amp;#65;", "<p>foo <em>bar</em> " + html + "</p>\n");
+    }
+
+    /**
+     * Translation round trip of TranslationFormatterSpecTest with the given translation
+     */
+    private static String translate(String markdown, Function<String, String> translation) {
+        Parser parser = Parser.builder(TRANSLATION_OPTIONS).build();
+        Formatter formatter = Formatter.builder(TRANSLATION_OPTIONS).build();
+        Document document = parser.parse(markdown);
+        TranslationHandler handler = formatter.getTranslationHandler();
+        formatter.translationRender(document, handler, RenderPurpose.TRANSLATION_SPANS);
+
+        List<CharSequence> translatedTexts = new ArrayList<>();
+        for (String text : handler.getTranslatingTexts()) {
+            translatedTexts.add(translation.apply(text));
+        }
+        handler.setTranslatedTexts(translatedTexts);
+        String partial = formatter.translationRender(document, handler, RenderPurpose.TRANSLATED_SPANS);
+
+        Node partialDoc = parser.parse(partial);
+        return formatter.translationRender(partialDoc, handler, RenderPurpose.TRANSLATED);
+    }
+
+    @Test
+    public void entityInLink_keepsSourceInTranslation() {
+        // the link is not translated: its source text, entities included, comes back unchanged
+        String[] markdowns = {
+                "http://a.com/&amp;lt;x",
+                "x http://a.com/?a=1&amp;b=2 y",
+                "foo *bar* h://&#65;x",
+                "<http://a.com/&amp;lt;x>",
+                "x a@b.co&#109; y",
+                "a&amp;b@c.com",
+        };
+        for (String markdown : markdowns) {
+            assertEquals(markdown, markdown + "\n", translate(markdown, Function.identity()));
+        }
     }
 }
