@@ -60,6 +60,12 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
      */
     private Bracket lastBracket;
 
+    /**
+     * Text nodes of the brackets which can still be closed. These have to stay in place until the bracket is closed,
+     * see {@link #removeDelimiterKeepNode(Delimiter)}.
+     */
+    final private Set<Node> openBracketNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+
     public InlineParserImpl(
             DataHolder options,
             BitSet specialCharacters,
@@ -162,6 +168,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         this.index = 0;
         this.lastDelimiter = null;
         this.lastBracket = null;
+        this.openBracketNodes.clear();
 
         boolean customOnly = (block instanceof DoNotDecorate);// || block.getAncestorOfType(DoNotDecorate.class) != null;
 
@@ -170,6 +177,8 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             moreToParse = parseInline(customOnly);
         } while (moreToParse);
 
+        // brackets which are still open can no longer be closed, their text can be merged with unused delimiters
+        openBracketNodes.clear();
         processDelimiters(null);
         flushTextNode();
 
@@ -696,9 +705,11 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             lastBracket.setBracketAfter(true);
         }
         lastBracket = bracket;
+        openBracketNodes.add(bracket.getNode());
     }
 
     private void removeLastBracket() {
+        openBracketNodes.remove(lastBracket.getNode());
         lastBracket = lastBracket.getPrevious();
     }
 
@@ -776,8 +787,10 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             return true;
         }
 
-        if (!opener.isAllowed()) {
+        if (!opener.isAllowed() || opener.getNode().getParent() != block) {
             // Matching opener but it's not allowed, just return a literal.
+            // Also when the opener was wrapped by emphasis processed at a custom character, Issue: #376, the emphasis
+            // already contains the opener so it cannot also be the start of a link
             appendText(input.subSequence(index - 1, index));
             removeLastBracket();
             return true;
@@ -942,9 +955,9 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                                     index = beforeLabel;
                                 } else {
                                     // undefined ref, create a tentative one but only if does not contain any other link refs
+                                    // NOTE: ref is the second label, so this is still a full reference and not a bare one
                                     boolean containsLinks = containsLinkRefs(ref, opener.getNode().getNext(), null);
                                     if (!containsLinks) {
-                                        refIsBare = true;
                                         isLinkOrImage = true;
                                     }
                                 }
@@ -1573,6 +1586,12 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
 
         Text previousText = delim.getPreviousNonDelimiterTextNode();
         Text nextText = delim.getNextNonDelimiterTextNode();
+
+        // Issue: #376 removes delimiters at custom characters while brackets can still be closed, their text must
+        // stay in place or the link will lose its text
+        if (openBracketNodes.contains(previousText)) previousText = null;
+        if (openBracketNodes.contains(nextText)) nextText = null;
+
         if (node instanceof Text && (previousText != null || nextText != null)) {
             // Merge adjacent text nodes into one
             if (nextText != null && previousText != null) {

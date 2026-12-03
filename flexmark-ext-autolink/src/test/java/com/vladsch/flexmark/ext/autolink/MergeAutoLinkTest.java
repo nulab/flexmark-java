@@ -234,4 +234,18 @@ public class MergeAutoLinkTest {
         testHtmlPreservationAutoLink3();
         testHtmlPreservationAutoLink3();
     }
+
+    @Test
+    public void test_entityInLink_keepsSource() {
+        // the link is merged from its source text, entities included, not from its decoded text
+        assertMerged(
+                "http://a.com/&amp;lt;x\n" +
+                        "\n" +
+                        "a@b.co&#109;\n" +
+                        "\n",
+                "http://a.com/&amp;lt;x\n" +
+                        "\n",
+                "a@b.co&#109;\n" +
+                        "\n");
+    }
 }

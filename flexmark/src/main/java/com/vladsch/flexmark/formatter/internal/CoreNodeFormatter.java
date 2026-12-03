@@ -213,8 +213,8 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             markdown.append(node.getChars()).line();
             Node next = node.getNext();
             if (next instanceof HtmlCommentBlock || next instanceof HtmlInnerBlockComment) {
-                BasedSequence text = next.getChars().trim().midSequence(4, -3);
-                if (formatterOptions.linkMarkerCommentPattern != null && formatterOptions.linkMarkerCommentPattern.matcher(text).matches()) {
+                BasedSequence text = FormatControlProcessor.getCommentText(next.getChars());
+                if (text != null && formatterOptions.linkMarkerCommentPattern != null && formatterOptions.linkMarkerCommentPattern.matcher(text).matches()) {
                     // if after ref then output nothing, the ref takes care of this
                     markdown.append("<!--").append(String.valueOf(text)).append("-->");
                 }
@@ -721,7 +721,29 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     private void render(HtmlCommentBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
         // here we need to make it translating, it is a comment
-        BasedSequence text = node.getChars().trim().midSequence(4, -3);
+        BasedSequence text = FormatControlProcessor.getCommentText(node.getChars());
+        if (text == null) {
+            // unclosed, or with text after the comment on its last line: not translated, output it unchanged
+            if (context.getRenderPurpose() == FORMAT) {
+                // as render(HtmlBlockBase) but without a blank line after it, which an unclosed comment would take as content
+                markdown.openPreFormatted(true);
+                if (node.getSpanningChars().equals(node.getChars())) {
+                    for (BasedSequence line : node.getContentLines()) {
+                        markdown.append(line);
+                    }
+                } else {
+                    markdown.append(node.getChars());
+                }
+                markdown.closePreFormatted().line();
+            } else {
+                // as an HTML block, its placeholder must be separated from following text
+                markdown.blankLine();
+                render((HtmlBlockBase) node, context, markdown);
+                markdown.tailBlankLine();
+            }
+            return;
+        }
+
         BasedSequence trimmedEOL = BasedSequence.EOL;
 
         if (!context.isTransformingText() && formatterOptions.linkMarkerCommentPattern != null && formatterOptions.linkMarkerCommentPattern.matcher(text).matches()) {
@@ -825,6 +847,10 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     private void renderAutoLink(DelimitedLinkNode node, NodeFormatterContext context, MarkdownWriter markdown, String prefix, String suffix) {
         if (context.isTransformingText()) {
+            // the placeholder is restored verbatim as markdown, so it holds the link source, not the entity decoded text
+            BasedSequence linkSource = node.getOpeningMarker().isNull() ? node.getChars()
+                    : node.getChars().baseSubSequence(node.getOpeningMarker().getEndOffset(), node.getClosingMarker().getStartOffset());
+
             switch (context.getRenderPurpose()) {
                 case TRANSLATION_SPANS:
                     if (node.getOpeningMarker().isNull()) {
@@ -836,18 +862,18 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                             return s;
                         }, () -> {
                             markdown.append("<");
-                            markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                            markdown.appendNonTranslating(prefix, linkSource, suffix);
                             markdown.append(">");
                         });
                     } else {
                         markdown.append("<");
-                        markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                        markdown.appendNonTranslating(prefix, linkSource, suffix);
                         markdown.append(">");
                     }
                     break;
                 case TRANSLATED_SPANS:
                     markdown.append("<");
-                    markdown.appendNonTranslating(prefix, node.getText(), suffix);
+                    markdown.appendNonTranslating(prefix, linkSource, suffix);
                     markdown.append(">");
                     break;
 

@@ -8,6 +8,7 @@ import com.vladsch.flexmark.util.ast.Block;
 import com.vladsch.flexmark.util.ast.Document;
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.data.DataHolder;
+import com.vladsch.flexmark.util.sequence.BasedSequence;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -97,12 +98,31 @@ public class FormatControlProcessor {
         return justTurnedOnFormatting;
     }
 
+    /**
+     * Get the text between the comment markers of an HTML comment node
+     * <p>
+     * An HTML comment block is not always a single comment: it can be unclosed, and then runs to the end of
+     * its container, or have text after the closing marker on its last line.
+     *
+     * @param chars characters of the HTML comment node
+     * @return text between {@code <!--} and {@code -->} if chars without surrounding whitespace start with
+     *         {@code <!--} and end with a separate {@code -->}, null otherwise
+     */
     @Nullable
-    private Boolean isFormatterOffTag(@Nullable CharSequence commentText) {
+    static BasedSequence getCommentText(@NotNull BasedSequence chars) {
+        BasedSequence trimmed = chars.trim();
+        if (trimmed.length() >= OPEN_COMMENT.length() + CLOSE_COMMENT.length() && trimmed.startsWith(OPEN_COMMENT) && trimmed.endsWith(CLOSE_COMMENT)) {
+            return trimmed.midSequence(OPEN_COMMENT.length(), -CLOSE_COMMENT.length());
+        }
+        return null;
+    }
+
+    @Nullable
+    private Boolean isFormatterOffTag(@Nullable BasedSequence commentChars) {
+        BasedSequence commentText = commentChars == null ? null : getCommentText(commentChars);
         if (commentText == null) return null;
 
         String text = commentText.toString().trim();
-        text = text.substring(OPEN_COMMENT.length(), text.length() - CLOSE_COMMENT.length()).trim();
 
         if (formatterTagsAcceptRegexp && formatterOffPattern != null && formatterOnPattern != null) {
             if (formatterOnPattern.matcher(text).matches()) {

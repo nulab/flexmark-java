@@ -7,6 +7,7 @@ import org.junit.runners.Suite;
 @Suite.SuiteClasses({
         ComboDefinitionSpecTest.class,
         DefinitionParserTest.class,
+        DefinitionInTaskListItemTest.class,
 })
 public class ExtDefinitionTestSuite {
 }

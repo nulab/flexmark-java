@@ -14,6 +14,8 @@ import org.junit.runners.Suite;
         MarkdownSortTableTest.class,
         TableCellOffsetInfoTest.class,
         TableSeparatorStackOverflowTest.class,
+        TableSourceRangeTest.class,
+        TableBracketAcrossSeparatorTest.class,
         //JiraTablesSpecTest.class,
 })
 public class ExtTablesTestSuite {

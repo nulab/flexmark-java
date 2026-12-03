@@ -454,12 +454,12 @@ Issue [#398, Autolinks get cut off if they contain \`&amp;\` (escaped query para
 ```````````````````````````````` example Issues - 398: 1
 https://example.com/?first=hi&amp;second=hello
 .
-<p><a href="https://example.com/?first=hi&amp;second=hello">https://example.com/?first=hi&amp;amp;second=hello</a></p>
+<p><a href="https://example.com/?first=hi&amp;second=hello">https://example.com/?first=hi&amp;second=hello</a></p>
 .
 Document[0, 46]
   Paragraph[0, 46]
     TextBase[0, 46] chars:[0, 46, "https … hello"]
-      AutoLink[0, 46] text:[0, 46, "https://example.com/?first=hi&amp;second=hello"] pageRef:[0, 46, "https://example.com/?first=hi&amp;second=hello"]
+      AutoLink[0, 46] text:[0, 46, "https://example.com/?first=hi&second=hello"] pageRef:[0, 46, "https://example.com/?first=hi&amp;second=hello"]
         Text[0, 46] chars:[0, 46, "https … hello"]
 ````````````````````````````````
 
@@ -467,12 +467,12 @@ Document[0, 46]
 ```````````````````````````````` example Issues - 398: 2
 https://example.com/?first=hi&amp;second=hello&amp;third=ok
 .
-<p><a href="https://example.com/?first=hi&amp;second=hello&amp;third=ok">https://example.com/?first=hi&amp;amp;second=hello&amp;amp;third=ok</a></p>
+<p><a href="https://example.com/?first=hi&amp;second=hello&amp;third=ok">https://example.com/?first=hi&amp;second=hello&amp;third=ok</a></p>
 .
 Document[0, 59]
   Paragraph[0, 59]
     TextBase[0, 59] chars:[0, 59, "https … rd=ok"]
-      AutoLink[0, 59] text:[0, 59, "https://example.com/?first=hi&amp;second=hello&amp;third=ok"] pageRef:[0, 59, "https://example.com/?first=hi&amp;second=hello&amp;third=ok"]
+      AutoLink[0, 59] text:[0, 59, "https://example.com/?first=hi&second=hello&third=ok"] pageRef:[0, 59, "https://example.com/?first=hi&amp;second=hello&amp;third=ok"]
         Text[0, 59] chars:[0, 59, "https … rd=ok"]
 ````````````````````````````````
 

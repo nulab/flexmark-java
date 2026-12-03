@@ -8,6 +8,7 @@ import org.junit.runners.Suite;
         AutolinkTest.class,
         ComboAutolinkSpecTest.class,
         MergeAutoLinkTest.class,
+        AutolinkHtmlEntityTest.class,
 })
 public class ExtAutolinkTestSuite {
 }

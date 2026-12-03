@@ -14,7 +14,9 @@ import org.nibor.autolink.LinkSpan;
 import org.nibor.autolink.LinkType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -104,14 +106,8 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
 
         ReplacedTextMapper textMapper = new ReplacedTextMapper(original);
 
-        BasedSequence unescapedHtml = original;
-        
-        if (!htmlEntities.isEmpty()) {
-            // need to replace all HTML entities in html entity regions
-            unescapedHtml = Escaping.unescapeHtml(original, htmlEntities, textMapper);
-        }
-        
-        BasedSequence literal = Escaping.unescape(unescapedHtml, textMapper);
+        // decodes the absorbed HTML entities too, they must not be decoded before this or "&amp;#65;" becomes "A"
+        BasedSequence literal = Escaping.unescape(original, textMapper);
 
         if (intellijDummyIdentifier) {
             literal = Escaping.removeAll(literal, "\u001f", textMapper);
@@ -165,6 +161,9 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             if (isIgnoredLinkPrefix(linkText)) continue;
 
             int startOffset = textMapper.originalOffset(link.getBeginIndex());
+            // the link can end with a decoded HTML entity character, which has no source offset of its own,
+            // so the source end of the link is mapped from the end index and includes all of the entity's source text
+            int endOffset = textMapper.originalOffset(link.getBeginIndex() + linkText.length());
             processedNode = true;
 
             if (lastEscaped == 0 && firstNode != lastNode) {
@@ -193,7 +192,8 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
                 state.nodeAdded(node1);
             }
 
-            BasedSequence linkChars = linkText.baseSubSequence(linkText.getStartOffset(), linkText.getEndOffset());
+            BasedSequence linkSource = original.subSequence(startOffset, endOffset);
+            BasedSequence linkChars = linkSource.baseSubSequence(linkSource.getStartOffset(), linkSource.getEndOffset());
             Text contentNode = new Text(linkChars);
             LinkNode linkNode;
 
@@ -202,7 +202,7 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
                 ((MailLink) linkNode).setText(linkChars);
             } else {
                 linkNode = new AutoLink();
-                ((AutoLink) linkNode).setText(linkChars);
+                ((AutoLink) linkNode).setText(decodeHtmlEntities(linkChars, htmlEntities));
                 ((AutoLink) linkNode).setUrlChars(linkChars);
             }
 
@@ -215,7 +215,7 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             }
             state.nodeAddedWithChildren(linkNode);
 
-            lastEscaped = textMapper.originalOffset(link.getBeginIndex() + linkText.length());
+            lastEscaped = endOffset;
         }
 
         if (lastEscaped > 0) {
@@ -258,6 +258,33 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             node.unlink();
             state.nodeRemoved(node);
         }
+    }
+
+    /**
+     * The HTML renderer escapes AutoLink text without decoding it, so the HtmlEntity nodes absorbed into the link are
+     * decoded here, otherwise {@code &amp;} in a link is rendered as {@code &amp;amp;}. Only the HtmlEntity source
+     * ranges are decoded, backslash escapes are kept as before. MailLink text is not decoded here because its renderer
+     * unescapes it.
+     *
+     * @param linkChars    source characters of the link
+     * @param htmlEntities source ranges of the absorbed HtmlEntity nodes, in source order
+     * @return link text with HTML entities decoded, covering the source range of linkChars
+     */
+    private static BasedSequence decodeHtmlEntities(BasedSequence linkChars, List<Range> htmlEntities) {
+        int startOffset = linkChars.getStartOffset();
+        ArrayList<Range> linkEntities = new ArrayList<>();
+
+        for (Range entity : htmlEntities) {
+            if (entity.isContainedBy(startOffset, linkChars.getEndOffset())) {
+                linkEntities.add(entity.shiftLeft(startOffset));
+            }
+        }
+
+        if (linkEntities.isEmpty()) return linkChars;
+
+        BasedSequence decoded = Escaping.unescapeHtml(linkChars, linkEntities, new ReplacedTextMapper(linkChars));
+        // a decoded character has no source offset, the empty suffix keeps the end offset when the link ends with an entity
+        return SegmentedSequence.create(linkChars, Arrays.asList(decoded, linkChars.getEmptySuffix()));
     }
 
     public static class Factory extends NodePostProcessorFactory {
