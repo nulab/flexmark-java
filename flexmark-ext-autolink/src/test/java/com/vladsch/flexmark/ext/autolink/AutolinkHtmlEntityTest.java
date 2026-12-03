@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 
 /**
  * HTML entities next to or inside autolinks: no source text may be lost and entities are decoded exactly once.
@@ -113,8 +114,14 @@ public class AutolinkHtmlEntityTest {
         for (String url : urls) {
             String autolink = RENDERER.render(PARSER.parse(url));
             String inlineLink = RENDERER.render(PARSER.parse("[a](" + url + ")"));
-            assertEquals(url, inlineLink.substring(0, inlineLink.indexOf('>')), autolink.substring(0, autolink.indexOf('>')));
+            assertEquals(url, linkOpeningTag(inlineLink), linkOpeningTag(autolink));
         }
+    }
+
+    private static String linkOpeningTag(String html) {
+        int start = html.indexOf("<a ");
+        assertNotEquals(html, -1, start);
+        return html.substring(start, html.indexOf('>', start) + 1);
     }
 
     @Ignore("known bug: HtmlAppendableBase escapes attribute values with preserveEntities=true, so the decoded \"&lt;\" is written as is")
