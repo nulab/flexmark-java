@@ -16,6 +16,7 @@ import org.junit.runners.Suite;
         BlockNestingLimitTest.class,
         DelimitedNodeTest.class,
         DelimiterProcessorTest.class,
+        EmphasisInUndefinedReferenceTest.class,
         HtmlRendererTest.class,
         ParserTest.class,
         LinkDestinationParserTest.class,

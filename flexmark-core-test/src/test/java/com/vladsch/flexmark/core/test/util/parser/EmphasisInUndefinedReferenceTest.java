@@ -1,0 +1,79 @@
+package com.vladsch.flexmark.core.test.util.parser;
+
+import com.vladsch.flexmark.ast.LinkRef;
+import com.vladsch.flexmark.html.HtmlRenderer;
+import com.vladsch.flexmark.parser.Parser;
+import com.vladsch.flexmark.util.ast.Node;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+
+/**
+ * Emphasis delimiters inside an undefined {@code [...]} must pair the same way wherever the paragraph starts
+ * in the document. The straddling check compared paragraph-relative delimiter indices with document offsets.
+ */
+public class EmphasisInUndefinedReferenceTest {
+    private static final Parser PARSER = Parser.builder().build();
+    private static final HtmlRenderer RENDERER = HtmlRenderer.builder().build();
+
+    private static String render(String markdown) {
+        return RENDERER.render(PARSER.parse(markdown));
+    }
+
+    @Test
+    public void paragraphAtDocumentStart() {
+        assertEquals("<p><em>[</em>]</p>\n", render("*[*]"));
+    }
+
+    @Test
+    public void paragraphAfterAnotherParagraph() {
+        assertEquals("<p>a</p>\n<p><em>[</em>]</p>\n", render("a\n\n*[*]"));
+    }
+
+    @Test
+    public void secondLineOfParagraph() {
+        assertEquals("<p>x\n<em>[</em>]</p>\n", render("x\n*[*]"));
+    }
+
+    @Test
+    public void blockQuote() {
+        assertEquals("<blockquote>\n<p><em>[</em>]</p>\n</blockquote>\n", render("> *[*]"));
+        assertEquals("<p>a</p>\n<blockquote>\n<p><em>[</em>]</p>\n</blockquote>\n", render("a\n\n> *[*]"));
+    }
+
+    @Test
+    public void listItem() {
+        assertEquals("<ul>\n<li><em>[</em>]</li>\n</ul>\n", render("- *[*]"));
+        assertEquals("<p>a</p>\n<ul>\n<li><em>[</em>]</li>\n</ul>\n", render("a\n\n- *[*]"));
+    }
+
+    @Test
+    public void delimiterInsideReferenceClosedAfterIt() {
+        String expected = "<p>*b [<em>c] d</em></p>\n";
+        assertEquals(expected, render("*b [*c] d*"));
+        assertEquals("<p>a</p>\n" + expected, render("a\n\n*b [*c] d*"));
+    }
+
+    @Test
+    public void emphasisClosedInsideReference_keepsReference() {
+        // translation placeholders such as [_3_] inside emphasis must stay references at any offset
+        String expected = "<p><strong>x [<em>3</em>] y</strong></p>\n";
+        assertEquals(expected, render("**x [_3_] y**"));
+        assertEquals("<p>" + PADDING + "</p>\n" + expected, render(PADDING + "\n\n**x [_3_] y**"));
+
+        assertEquals("LinkRef[4, 9]", firstLinkRef(PARSER.parse("**x [_3_] y**")));
+        int offset = PADDING.length() + 2;
+        assertEquals("LinkRef[" + (offset + 4) + ", " + (offset + 9) + "]", firstLinkRef(PARSER.parse(PADDING + "\n\n**x [_3_] y**")));
+    }
+
+    private static final String PADDING = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    private static String firstLinkRef(Node node) {
+        for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+            if (child instanceof LinkRef) return child.getNodeName() + "[" + child.getStartOffset() + ", " + child.getEndOffset() + "]";
+            String found = firstLinkRef(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+}

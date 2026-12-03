@@ -3,6 +3,8 @@ package com.vladsch.flexmark.parser.core.delimiter;
 import com.vladsch.flexmark.ast.Text;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 
+import java.util.ArrayList;
+
 /**
  * Opening bracket for links (<code>[</code>) or images (<code>![</code>).
  */
@@ -93,14 +95,30 @@ public class Bracket {
         int startOffset = nodeChars.getStartOffset();
         int endOffset = nodeChars.getEndOffset();
         Delimiter inner = previousDelimiter == null ? null : previousDelimiter.getNext();
+        ArrayList<Delimiter> openers = new ArrayList<>();
         while (inner != null) {
-            int innerOffset = inner.getEndIndex();
+            // delimiter indices are relative to the inline input, nodeChars offsets are absolute
+            int innerOffset = inner.getInput().subSequence(inner.getStartIndex(), inner.getEndIndex()).getEndOffset();
             if (innerOffset >= endOffset) break;
-            if (innerOffset >= startOffset) {
-                // inside our region, if unmatched then we are straddling the region
-                if (!inner.isMatched()) return true;
+            if (innerOffset >= startOffset && !inner.isMatched()) {
+                // inside our region, delimiters that pair with each other inside the region do not straddle it
+                if (!(inner.canClose() && removeLastOpener(openers, inner.getDelimiterChar()))) {
+                    if (!inner.canOpen()) return true;
+                    openers.add(inner);
+                }
             }
             inner = inner.getNext();
+        }
+        // an opener left unpaired in the region would pair outside of it
+        return !openers.isEmpty();
+    }
+
+    private static boolean removeLastOpener(ArrayList<Delimiter> openers, char delimiterChar) {
+        for (int i = openers.size(); i-- > 0; ) {
+            if (openers.get(i).getDelimiterChar() == delimiterChar) {
+                openers.remove(i);
+                return true;
+            }
         }
         return false;
     }
