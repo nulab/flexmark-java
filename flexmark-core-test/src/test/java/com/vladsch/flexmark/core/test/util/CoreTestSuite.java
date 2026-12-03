@@ -29,6 +29,7 @@ import org.junit.runners.Suite;
         UndefinedFullReferenceTextTest.class,
         LineEndingEquivalenceTest.class,
         UnbalancedLinkDestinationTest.class,
+        ReferenceInBlockQuoteTest.class,
         HtmlDeepParserTest.class,
         HtmlEmbeddedAttributeTest.class,
 })
