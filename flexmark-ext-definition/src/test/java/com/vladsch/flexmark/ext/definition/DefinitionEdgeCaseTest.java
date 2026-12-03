@@ -21,9 +21,15 @@ public class DefinitionEdgeCaseTest {
     private static final Parser PARSER = Parser.builder(OPTIONS).build();
     private static final HtmlRenderer RENDERER = HtmlRenderer.builder(OPTIONS).build();
     private static final Formatter FORMATTER = Formatter.builder(OPTIONS).build();
+    private static final Parser CORE_PARSER = Parser.builder().build();
+    private static final HtmlRenderer CORE_RENDERER = HtmlRenderer.builder().build();
 
     private static String render(String markdown) {
         return RENDERER.render(PARSER.parse(markdown));
+    }
+
+    private static void assertRendersAsWithoutDefinitions(String markdown) {
+        assertEquals(CORE_RENDERER.render(CORE_PARSER.parse(markdown)), render(markdown));
     }
 
     private static void assertFormatterKeepsHtml(String markdown) {
@@ -60,5 +66,50 @@ public class DefinitionEdgeCaseTest {
     @Test
     public void formatter_blockQuoteFollowedByParagraph() {
         assertFormatterKeepsHtml("term\n: > a\n  > b\n\n  c");
+    }
+
+    // a definition item after a paragraph that holds only reference definitions has no term: it is not a definition
+
+    @Test
+    public void itemAfterReference_isParagraph() {
+        assertEquals("<p>: &amp;</p>\n", render("[F]:_\n: &"));
+        assertRendersAsWithoutDefinitions("[F]:_\n: &");
+    }
+
+    @Test
+    public void emptyItemAfterReference_isParagraph() {
+        assertRendersAsWithoutDefinitions("[F]: /u\n:");
+    }
+
+    @Test
+    public void itemWithLazyLineAfterReference_isParagraph() {
+        assertRendersAsWithoutDefinitions("[F]: /u\n: a\nb");
+    }
+
+    @Test
+    public void itemWithContentOnNextLineAfterReference_isParagraph() {
+        assertRendersAsWithoutDefinitions("[F]: /u\n:\n  a");
+    }
+
+    @Test
+    public void itemAfterReferenceInBlockQuote_isParagraph() {
+        assertRendersAsWithoutDefinitions(">[F]: /u\n>: a\n>  b");
+    }
+
+    @Test
+    public void itemAfterReferenceAndBlankLine_isParagraph() {
+        assertRendersAsWithoutDefinitions("[F]:_\n\n: &");
+        assertRendersAsWithoutDefinitions("a\n\n[F]: /u\n: c");
+    }
+
+    @Test
+    public void secondItemAfterReference_hasFirstAsTerm() {
+        assertEquals("<dl>\n<dt>: a</dt>\n<dd>b</dd>\n</dl>\n", render("[F]: /u\n: a\n: b"));
+    }
+
+    @Test
+    public void itemAfterReference_formatterKeepsHtml() {
+        assertFormatterKeepsHtml("[F]:_\n: &");
+        assertFormatterKeepsHtml("[F]: /u\n: a\n: b");
     }
 }
