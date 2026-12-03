@@ -52,4 +52,40 @@ public class LineEndingEquivalenceTest {
     public void htmlBlock_blankLines() {
         assertSameForAllLineEndings("<!--\na\n\n\nb\n-->\n", "<!--\na\n\n\nb\n-->\n");
     }
+
+    @Test
+    public void undefinedReference_textAfterLineEnding() {
+        assertSameForAllLineEndings("[][\n ]", "<p>[][\n]</p>\n");
+    }
+
+    @Test
+    public void undefinedImageReference_textAfterLineEnding() {
+        assertSameForAllLineEndings("![a\n b][c\n d]", "<p>![a\nb][c\nd]</p>\n");
+    }
+
+    @Test
+    public void undefinedReference_suffixAfterLineEnding() {
+        assertSameForAllLineEndings("[a\n b][\n ]", "<p>[a\nb][\n]</p>\n");
+    }
+
+    @Test
+    public void linkTitle_lineEnding() {
+        assertSameForAllLineEndings("[a](/u \"t\n s\")", "<p><a href=\"/u\" title=\"t\ns\">a</a></p>\n");
+    }
+
+    @Test
+    public void imageTitleAndAlt_lineEnding() {
+        assertSameForAllLineEndings("![a\n b](/u \"t\n s\")", "<p><img src=\"/u\" alt=\"a\nb\" title=\"t\ns\" /></p>\n");
+    }
+
+    @Test
+    public void referenceTitle_lineEnding() {
+        assertSameForAllLineEndings("[x]: /u \"a\n b\"\n\n[x] ![x]",
+                "<p><a href=\"/u\" title=\"a\nb\">x</a> <img src=\"/u\" alt=\"x\" title=\"a\nb\" /></p>\n");
+    }
+
+    @Test
+    public void imageReferenceAlt_lineEnding() {
+        assertSameForAllLineEndings("![a\n b][c]\n\n[c]: /u", "<p><img src=\"/u\" alt=\"a\nb\" /></p>\n");
+    }
 }
