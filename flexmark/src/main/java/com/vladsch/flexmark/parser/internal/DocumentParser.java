@@ -27,6 +27,7 @@ import java.io.Reader;
 import java.util.*;
 
 import static com.vladsch.flexmark.parser.Parser.BLANK_LINES_IN_AST;
+import static com.vladsch.flexmark.parser.Parser.BLOCK_NESTING_LIMIT;
 import static com.vladsch.flexmark.parser.Parser.TRACK_DOCUMENT_LINES;
 
 public class DocumentParser implements ParserState {
@@ -116,6 +117,7 @@ public class DocumentParser implements ParserState {
     final private DocumentBlockParser documentBlockParser;
     final private boolean blankLinesInAst;
     final private boolean trackDocumentLines;
+    final private int blockNestingLimit;
     final private List<BasedSequence> lineSegments = new ArrayList<>();
     final private List<BlockParser> activeBlockParsers = new ArrayList<>();
     final private ClassifyingBlockTracker blockTracker = new ClassifyingBlockTracker();
@@ -193,6 +195,7 @@ public class DocumentParser implements ParserState {
         this.currentPhase = ParserPhase.STARTING;
         this.blankLinesInAst = BLANK_LINES_IN_AST.get(options);
         this.trackDocumentLines = TRACK_DOCUMENT_LINES.get(options);
+        this.blockNestingLimit = BLOCK_NESTING_LIMIT.get(options);
     }
 
     @Override
@@ -696,15 +699,46 @@ public class DocumentParser implements ParserState {
 
     private BlockStartImpl findBlockStart(BlockParser blockParser) {
         MatchedBlockParser matchedBlockParser = new MatchedBlockParserImpl(blockParser);
+        int availableDepth = blockNestingLimit > 0 ? blockNestingLimit - containerDepth(blockParser) : Integer.MAX_VALUE;
         for (BlockParserFactory blockParserFactory : blockParserFactories) {
             if (blockParser.canInterruptBy(blockParserFactory)) {
                 BlockStart result = blockParserFactory.tryStart(this, matchedBlockParser);
                 if (result instanceof BlockStartImpl) {
-                    return (BlockStartImpl) result;
+                    BlockStartImpl blockStart = (BlockStartImpl) result;
+                    if (opensContainerDeeperThan(blockStart, availableDepth)) {
+                        // nesting limit reached: leave the text to the deepest allowed container
+                        continue;
+                    }
+                    return blockStart;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * Depth of the container that will receive blocks started on the current line, counted as nodes below the document.
+     * A non-container parser such as a paragraph is closed when a new block starts, so the new block goes into its parent.
+     * Counting stops at the nesting limit, which is all the caller needs.
+     */
+    private int containerDepth(BlockParser blockParser) {
+        Node node = blockParser.isContainer() ? blockParser.getBlock() : blockParser.getBlock().getParent();
+        int depth = 0;
+        while (node != null && !(node instanceof Document) && depth < blockNestingLimit) {
+            depth++;
+            node = node.getParent();
+        }
+        return depth;
+    }
+
+    private static boolean opensContainerDeeperThan(BlockStartImpl blockStart, int availableDepth) {
+        BlockParser[] blockParsers = blockStart.getBlockParsers();
+        if (blockParsers.length <= availableDepth) return false;
+
+        for (BlockParser blockParser : blockParsers) {
+            if (blockParser.isContainer()) return true;
+        }
+        return false;
     }
 
     /**

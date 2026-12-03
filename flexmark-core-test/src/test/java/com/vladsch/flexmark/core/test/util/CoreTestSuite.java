@@ -13,6 +13,7 @@ import org.junit.runners.Suite;
 @RunWith(Suite.class)
 @Suite.SuiteClasses({
         AbstractVisitorTest.class,
+        BlockNestingLimitTest.class,
         DelimitedNodeTest.class,
         DelimiterProcessorTest.class,
         HtmlRendererTest.class,
