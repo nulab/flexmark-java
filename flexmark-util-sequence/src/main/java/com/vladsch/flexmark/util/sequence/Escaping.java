@@ -402,6 +402,8 @@ public class Escaping {
         for (int i = 0; i < iMax; i++) {
             char c = s.charAt(i);
             if (c == '\r') {
+                // a lone \r is a line ending of its own
+                if (hadCR) sb.append('\n');
                 hadCR = true;
             } else if (c == '\n') {
                 sb.append("\n");
@@ -413,6 +415,10 @@ public class Escaping {
                 hadCR = false;
                 hadEOL = false;
             }
+        }
+        if (hadCR) {
+            sb.append('\n');
+            hadEOL = true;
         }
         if (endWithEOL && !hadEOL) sb.append('\n');
         return sb.toString();

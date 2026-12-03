@@ -23,6 +23,7 @@ import org.junit.runners.Suite;
         UsageExampleTest.class,
         TextCollectingVisitorTest.class,
         UndefinedFullReferenceTextTest.class,
+        LineEndingEquivalenceTest.class,
         HtmlDeepParserTest.class,
         HtmlEmbeddedAttributeTest.class,
 })
