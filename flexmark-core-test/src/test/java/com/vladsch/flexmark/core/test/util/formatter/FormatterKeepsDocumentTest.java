@@ -67,6 +67,16 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void emptyBlockQuote() {
+        assertFormatted(">", ">\n\n");
+        assertFormatted(">\n>", ">\n\n");
+        assertFormatted("> >", "> >\n\n");
+        assertFormatted("a\n>", "a\n\n>\n\n");
+        assertFormatted("> a\n>\n> >", "> a\n>\n> >\n\n");
+        assertFormatted("- >", "- > \n\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

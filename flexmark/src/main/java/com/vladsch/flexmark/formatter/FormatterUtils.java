@@ -635,9 +635,16 @@ public class FormatterUtils {
 
         markdown.pushPrefix();
 
+        boolean writtenEmpty = false;
         if (!FIRST_LIST_ITEM_CHILD.get(context.getDocument())) {
             if (formatterOptions.blockQuoteBlankLines) {
                 markdown.blankLine();
+            }
+
+            if (((Node) node).getFirstChildAnyNot(BlankLine.class) == null) {
+                // no child writes a line with the prefix, so write the marker or the block quote is lost
+                markdown.append(node.getOpeningMarker()).line();
+                writtenEmpty = true;
             }
             markdown.setPrefix(combinedPrefix, false);
         } else {
@@ -650,7 +657,7 @@ public class FormatterUtils {
         context.renderChildren((Node) node);
         markdown.popPrefix();
 
-        if (formatterOptions.blockQuoteBlankLines && (lines < markdown.getLineCountWithPending() && !FIRST_LIST_ITEM_CHILD.get(context.getDocument())))
+        if (formatterOptions.blockQuoteBlankLines && ((writtenEmpty || lines < markdown.getLineCountWithPending()) && !FIRST_LIST_ITEM_CHILD.get(context.getDocument())))
             markdown.tailBlankLine();
     }
 }
