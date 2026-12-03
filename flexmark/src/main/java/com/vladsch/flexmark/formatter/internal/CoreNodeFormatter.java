@@ -1087,6 +1087,32 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
         }
     }
 
+    // The parser trims the whitespace inside the brackets from link text and reference labels, but it is part of the
+    // source: "[ \\]](/u)" is not "[\\]](/u)" and "[a][- ]" is not "[a][-]". Write it back, as is.
+    // Whitespace with a line break is left out: the line break is written by the soft line break nodes of the text.
+    private static void appendWhiteSpaceBefore(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing) {
+        if (opening.isNull() || closing.isNull()) return;
+        if (text.isNull() || text.isEmpty()) {
+            // all whitespace between the markers, written once
+            appendSpacesBetween(markdown, opening, closing);
+        } else {
+            appendSpacesBetween(markdown, opening, text);
+        }
+    }
+
+    private static void appendWhiteSpaceAfter(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing) {
+        if (opening.isNull() || closing.isNull()) return;
+        if (!(text.isNull() || text.isEmpty())) {
+            appendSpacesBetween(markdown, text, closing);
+        }
+    }
+
+    private static void appendSpacesBetween(MarkdownWriter markdown, BasedSequence prev, BasedSequence next) {
+        if (prev.getEndOffset() < next.getStartOffset() && prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset()).indexOfAny(CharPredicate.ANY_EOL) == -1) {
+            FormatterUtils.appendWhiteSpaceBetween(markdown, prev, next, true, false, false);
+        }
+    }
+
     private void render(Link node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (!context.isTransformingText() && formatterOptions.rightMargin > 0 && formatterOptions.keepExplicitLinksAtStart) {
             markdown.append(SequenceUtils.LS);
@@ -1096,6 +1122,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
         if (!formatterOptions.optimizedInlineRendering || context.isTransformingText()) {
             markdown.append(node.getTextOpeningMarker());
+            appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
             if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                 if (formatterOptions.rightMargin > 0) {
                     // no wrapping of link text
@@ -1106,6 +1133,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             } else {
                 markdown.appendTranslating(node.getText());
             }
+            appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
             markdown.append(node.getTextClosingMarker());
 
             markdown.append(node.getLinkOpeningMarker());
@@ -1167,7 +1195,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     appendReference(node.getText(), context, markdown);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
@@ -1188,7 +1218,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     context.renderChildren(node);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
@@ -1214,11 +1246,13 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                         context.renderChildren(node);
                     } else {
                         appendReference(node.getText(), context, markdown);
                     }
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
@@ -1240,7 +1274,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     context.renderChildren(node);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());

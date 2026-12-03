@@ -130,6 +130,18 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void whiteSpaceInLinkTextIsKept() {
+        assertFormatted("[\t][o]", "[\t][o]\n");
+        assertFormatted("[]([ \\]](> '')", "[]([ \\]](> '')\n");
+        assertFormatted("[ a ](/u)", "[ a ](/u)\n");
+        assertFormatted("[ ](/u)", "[ ](/u)\n");
+        assertFormatted("[ a ][b]", "[ a ][b]\n");
+        assertFormatted("![ a ][b]", "![ a ][b]\n");
+        assertFormatted("[\na\n](/u)", "[\na\n](/u)\n");
+        assertFormatted("> [\nfoo\n](/u)", "> [\n> foo\n> ](/u)\n\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }
