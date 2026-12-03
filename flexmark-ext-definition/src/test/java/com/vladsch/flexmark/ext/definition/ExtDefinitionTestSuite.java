@@ -8,6 +8,7 @@ import org.junit.runners.Suite;
         ComboDefinitionSpecTest.class,
         DefinitionParserTest.class,
         DefinitionInTaskListItemTest.class,
+        DefinitionEdgeCaseTest.class,
 })
 public class ExtDefinitionTestSuite {
 }
