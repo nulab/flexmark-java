@@ -2,6 +2,7 @@ package com.vladsch.flexmark.core.test.util;
 
 import com.vladsch.flexmark.core.test.util.html.HtmlEmbeddedAttributeTest;
 import com.vladsch.flexmark.core.test.util.html.HtmlRendererTest;
+import com.vladsch.flexmark.core.test.util.html.ImageAltUndefinedReferenceTest;
 import com.vladsch.flexmark.core.test.util.html.PathologicalTestSuite;
 import com.vladsch.flexmark.core.test.util.parser.*;
 import com.vladsch.flexmark.core.test.util.parser.ast.AbstractVisitorTest;
@@ -18,6 +19,7 @@ import org.junit.runners.Suite;
         DelimiterProcessorTest.class,
         EmphasisInUndefinedReferenceTest.class,
         HtmlRendererTest.class,
+        ImageAltUndefinedReferenceTest.class,
         ParserTest.class,
         LinkDestinationParserTest.class,
         PathologicalTestSuite.class,

@@ -210,6 +210,15 @@ public abstract class RefNode extends Node implements LinkRefDerived, Referencin
         this.referenceClosingMarker = referenceClosingMarker;
     }
 
+    private static void appendLiteralText(ISequenceBuilder<? extends ISequenceBuilder<?, BasedSequence>, BasedSequence> out, int flags, BasedSequence chars) {
+        if (BitFieldSet.any(flags, F_NODE_TEXT)) {
+            out.append(chars);
+        } else {
+            BasedSequence unescaped = Escaping.unescape(chars, new ReplacedTextMapper(chars));
+            if (!unescaped.isEmpty()) out.append(unescaped);
+        }
+    }
+
     @Override
     public boolean collectText(ISequenceBuilder<? extends ISequenceBuilder<?, BasedSequence>, BasedSequence> out, int flags, NodeVisitor nodeVisitor) {
         // images no longer add alt text
@@ -225,6 +234,18 @@ public abstract class RefNode extends Node implements LinkRefDerived, Referencin
                 if (BitFieldSet.any(flags, F_NO_TRIM_REF_TEXT_START)) out.append(getChars().baseSubSequence(segments[0].getEndOffset(), segments[1].getStartOffset()));
                 nodeVisitor.visitChildren(this);
                 if (BitFieldSet.any(flags, F_NO_TRIM_REF_TEXT_END)) out.append(getChars().baseSubSequence(segments[1].getEndOffset(), segments[2].getStartOffset()));
+                return false;
+            } else if (!isDefined() && !BitFieldSet.any(flags, F_FOR_HEADING_ID)) {
+                // an undefined reference is literal text, keep its brackets and reference label like the HTML renderer does
+                // heading ids keep using the text only so existing anchors do not change
+                if (hasChildren()) {
+                    BasedSequence childChars = getChildChars();
+                    appendLiteralText(out, flags, getChars().prefixOf(childChars));
+                    nodeVisitor.visitChildren(this);
+                    appendLiteralText(out, flags, getChars().suffixOf(childChars));
+                } else {
+                    appendLiteralText(out, flags, getChars());
+                }
                 return false;
             } else {
                 return true;
