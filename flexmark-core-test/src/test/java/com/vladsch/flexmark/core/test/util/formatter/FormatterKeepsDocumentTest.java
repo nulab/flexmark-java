@@ -77,6 +77,31 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void firstBlockOfListItemStaysInItem() {
+        assertFormatted("3) <u>", "3) <u>\n\n");
+        assertFormatted("- # a", "- # a\n\n");
+        assertFormatted("5) ---", "5) ---\n\n");
+        assertFormatted("- ```\n  a\n  ```", "- ```\n  a\n  ```\n\n");
+        assertFormatted("- - # a\n  - b", "- - # a\n  - b\n\n");
+        assertFormatted("> - # a\n> - b", "> - # a\n> - b\n\n");
+    }
+
+    @Test
+    public void lastBlockOfListItemKeepsListTight() {
+        assertFormatted("- # a\n- b", "- # a\n- b\n\n");
+        assertFormatted("5) ---\n6) b", "5) ---\n6) b\n\n");
+        assertFormatted("- a\n- # b\n- c", "- a\n- # b\n- c\n\n");
+        assertFormatted("- <u>\n- b", "- <u>\n- b\n\n");
+    }
+
+    @Test
+    public void lastBlockOfListItemKeepsListLoose() {
+        assertFormatted("- # a\n\n- b", "- # a\n\n- b\n\n");
+        assertFormatted("- a\n\n- # b\n- c", "- a\n\n- # b\n\n- c\n\n");
+        assertFormatted("- a\n\n  # b\n- c", "- a\n\n  # b\n\n- c\n\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

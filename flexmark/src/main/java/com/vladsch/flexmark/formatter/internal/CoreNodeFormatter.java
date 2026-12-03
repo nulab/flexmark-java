@@ -313,7 +313,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     }
 
     private void render(Heading node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
         HeadingStyle headingPreference = formatterOptions.headingStyle;
         if (context.isTransformingText() || headingPreference.isNoChange(node.isSetextHeading(), node.getLevel())) {
             if (node.isAtxHeading()) {
@@ -408,7 +408,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             }
         }
 
-        markdown.tailBlankLine();
+        FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
     }
 
     private void render(BlockQuote node, NodeFormatterContext context, MarkdownWriter markdown) {
@@ -416,17 +416,17 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     }
 
     private void render(ThematicBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
         if (formatterOptions.thematicBreak != null) {
             markdown.append(formatterOptions.thematicBreak);
         } else {
             markdown.append(node.getChars());
         }
-        markdown.tailBlankLine();
+        FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
     }
 
     private void render(FencedCodeBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
 
         CharSequence openingMarker = node.getOpeningMarker();
         CharSequence closingMarker = node.getClosingMarker();
@@ -713,12 +713,12 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             // inner blocks handle rendering
             context.renderChildren(node);
         } else {
-            markdown.blankLine();
+            FormatterUtils.blankLineBeforeBlock(node, context, markdown);
             // FIX: this really needs to be parsed, but it is not done in the parser
             render((HtmlBlockBase) node, context, markdown);
             if (context.getRenderPurpose() != FORMAT || !isUnterminatedHtmlBlock(node, context)) {
                 // an unterminated block would take a blank line after it as content
-                markdown.tailBlankLine();
+                FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
             }
         }
     }
