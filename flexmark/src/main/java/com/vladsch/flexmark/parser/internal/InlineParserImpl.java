@@ -1203,6 +1203,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         } else {
             if (linkDestinationParser != null) {
                 BasedSequence match = linkDestinationParser.parseLinkDestination(input, index);
+                if (match == null) return null;
                 index += match.length();
                 return match;
             } else {

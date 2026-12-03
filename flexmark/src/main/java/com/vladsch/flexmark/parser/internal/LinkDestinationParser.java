@@ -98,6 +98,13 @@ public class LinkDestinationParser {
         PAREN_QUOTE_CHARS = getCharSet("\"'");
     }
 
+    /**
+     * Parse a non-angled link destination
+     *
+     * @param input      input sequence
+     * @param startIndex start of the destination
+     * @return the destination, possibly empty, or null if its parentheses are not balanced
+     */
     public BasedSequence parseLinkDestination(BasedSequence input, int startIndex) {
         int iMax = input.length();
         int lastMatch = startIndex;
@@ -209,9 +216,7 @@ public class LinkDestinationParser {
                                         openParenCount++;
                                     } else {
                                         // invalid, parentheses need escaping beyond 1
-                                        lastMatch = startIndex;
-                                        openParenState = -1;
-                                        break;
+                                        return input.subSequence(startIndex, startIndex);
                                     }
                                 }
                             }
@@ -261,6 +266,12 @@ public class LinkDestinationParser {
             if (openJekyllState <= 0 && openParenState == -1) {
                 break;
             }
+        }
+
+        // CommonMark: a non-angled destination must not contain unbalanced parentheses.
+        // Jekyll macro mode keeps its own looser handling.
+        if (openParenCount > 0 && !parseJekyllMacrosInUrls) {
+            return null;
         }
 
         // always have something even if it is empty

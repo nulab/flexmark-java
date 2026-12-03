@@ -25,6 +25,7 @@ import org.junit.runners.Suite;
         TextCollectingVisitorTest.class,
         UndefinedFullReferenceTextTest.class,
         LineEndingEquivalenceTest.class,
+        UnbalancedLinkDestinationTest.class,
         HtmlDeepParserTest.class,
         HtmlEmbeddedAttributeTest.class,
 })
