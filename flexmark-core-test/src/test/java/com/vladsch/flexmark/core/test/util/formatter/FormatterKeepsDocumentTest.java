@@ -35,4 +35,16 @@ public class FormatterKeepsDocumentTest {
         assertFormatted("![](<a>)", "![](<a>)\n");
         assertFormatted("a ![x](<a> \"t\") b", "a ![x](<a> \"t\") b\n");
     }
+
+    @Test
+    public void blockQuotesAfterReferenceStayApart() {
+        assertFormatted(">- [r]: a\n\n>- b", "> - [r]: a\n\n> - b\n\n");
+        assertFormatted("> [r]: a\n\n> b", "> [r]: a\n\n> b\n\n");
+        assertFormatted("> > [r]: a\n\n> b", ">> [r]: a\n\n> b\n\n");
+    }
+
+    @Test
+    public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
+        assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
+    }
 }

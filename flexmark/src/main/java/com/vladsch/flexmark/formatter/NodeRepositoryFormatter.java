@@ -263,7 +263,8 @@ public abstract class NodeRepositoryFormatter<R extends NodeRepository<B>, B ext
                 case AS_IS:
                     renderReferenceBlockUnique(node, context, markdown);
                     if (node.getNext() == null || node.getNext().getClass() != node.getClass()) {
-                        markdown.blankLine();
+                        // a tail blank line, which is not part of a block quote that ends here
+                        markdown.tailBlankLine();
                     }
                     break;
 
