@@ -99,6 +99,30 @@ public abstract class PathologicalRenderingTestCase extends RenderingTestCase {
     }
 
     @Test
+    public void unclosedLinkDestinations() {
+        assertRendering(
+                Strings.repeat("[a](", x), "<p>" + Strings.repeat("[a](", x) + "</p>\n");
+    }
+
+    @Test
+    public void unclosedAngledLinkDestinations() {
+        assertRendering(
+                Strings.repeat("[a](<", x), "<p>" + Strings.repeat("[a](&lt;", x) + "</p>\n");
+    }
+
+    @Test
+    public void unclosedImageDestinations() {
+        assertRendering(
+                Strings.repeat("![a](", x), "<p>" + Strings.repeat("![a](", x) + "</p>\n");
+    }
+
+    @Test
+    public void unclosedEmptyTextLinkDestinations() {
+        assertRendering(
+                Strings.repeat("[](", x), "<p>" + Strings.repeat("[](", x) + "</p>\n");
+    }
+
+    @Test
     public void nestedBrackets() {
         assertRendering(
                 Strings.repeat("[", x) + "a" + Strings.repeat("]", x), "<p>" + Strings.repeat("[", x) + "a" + Strings.repeat("]", x) + "</p>\n");
