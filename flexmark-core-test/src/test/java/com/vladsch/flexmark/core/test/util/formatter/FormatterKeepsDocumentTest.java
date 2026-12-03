@@ -44,6 +44,29 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void unterminatedHtmlBlockAtEndOfDocument() {
+        assertFormatted("<style", "<style\n");
+        assertFormatted("<script\na", "<script\na\n");
+        assertFormatted("<?x", "<?x\n");
+        assertFormatted("<!X", "<!X\n");
+        assertFormatted("<![CDATA[ a", "<![CDATA[ a\n");
+        assertFormatted("> <style\n\nb", "> <style\n\nb\n");
+    }
+
+    @Test
+    public void terminatedHtmlBlockKeepsBlankLineAfterIt() {
+        assertFormatted("<style>\na\n</style>\nb", "<style>\na\n</style>\n\nb\n");
+        assertFormatted("<!X>\nb", "<!X>\n\nb\n");
+        assertFormatted("<div>", "<div>\n\n");
+    }
+
+    @Test
+    public void blockQuotesAfterHtmlBlockStayApart() {
+        assertFormatted("> <div>\n\n> b", "> <div>\n\n> b\n\n");
+        assertFormatted("> a\n> <div>\n\n> b", "> a\n>\n> <div>\n\n> b\n\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

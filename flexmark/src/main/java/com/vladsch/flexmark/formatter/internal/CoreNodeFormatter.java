@@ -29,6 +29,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import static com.vladsch.flexmark.formatter.FormatterUtils.LIST_ITEM_SPACING;
 import static com.vladsch.flexmark.formatter.FormatterUtils.isLastOfItem;
@@ -715,8 +716,44 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             markdown.blankLine();
             // FIX: this really needs to be parsed, but it is not done in the parser
             render((HtmlBlockBase) node, context, markdown);
-            markdown.tailBlankLine();
+            if (context.getRenderPurpose() != FORMAT || !isUnterminatedHtmlBlock(node, context)) {
+                // an unterminated block would take a blank line after it as content
+                markdown.tailBlankLine();
+            }
         }
+    }
+
+    // CommonMark HTML block types 1, 3, 4 and 5 (as in HtmlBlockParser): start condition and end condition.
+    // Type 2, comments, are HtmlCommentBlock nodes. Types 6 and 7 end at a blank line.
+    private static final Pattern[][] HTML_BLOCK_END_CONDITIONS = {
+            { Pattern.compile("^<(?:script|pre|style)(?:\\s|>|$)", Pattern.CASE_INSENSITIVE), Pattern.compile("</(?:script|pre|style)>", Pattern.CASE_INSENSITIVE) },
+            { Pattern.compile("^<[?]"), Pattern.compile("\\?>") },
+            { Pattern.compile("^<![A-Z]"), Pattern.compile(">") },
+            { Pattern.compile("^<!\\[CDATA\\["), Pattern.compile("\\]\\]>") },
+    };
+
+    /**
+     * An HTML block whose end condition was not met runs to the end of its container.
+     *
+     * @return true if node is such a block
+     */
+    private static boolean isUnterminatedHtmlBlock(HtmlBlock node, NodeFormatterContext context) {
+        if (Parser.HTML_BLOCK_DEEP_PARSER.get(context.getOptions())) return false;
+
+        List<BasedSequence> lines = node.getContentLines();
+        if (lines.isEmpty()) return false;
+
+        BasedSequence firstLine = lines.get(0).trimStart();
+        for (Pattern[] condition : HTML_BLOCK_END_CONDITIONS) {
+            if (condition[0].matcher(firstLine).find()) {
+                // the parser ends the block at the first line with the end condition, the opening line included
+                for (BasedSequence line : lines) {
+                    if (condition[1].matcher(line).find()) return false;
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private void render(HtmlCommentBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
@@ -783,7 +820,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                 } else {
                     markdown.append(node.getChars());
                 }
-                markdown.line().closePreFormatted();
+                markdown.closePreFormatted().line();
         }
     }
 
