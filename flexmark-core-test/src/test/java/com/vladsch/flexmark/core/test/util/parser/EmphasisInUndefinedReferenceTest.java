@@ -66,6 +66,15 @@ public class EmphasisInUndefinedReferenceTest {
         assertEquals("LinkRef[" + (offset + 4) + ", " + (offset + 9) + "]", firstLinkRef(PARSER.parse(PADDING + "\n\n**x [_3_] y**")));
     }
 
+    @Test
+    public void runsOfDifferentLengthsInsideBracketsStraddle() {
+        // "**" pairs with only one "*" inside the brackets, the other "*" can pair outside of them
+        String expected = render("*x [**a*]b*");
+        assertEquals("<p>a</p>\n" + expected, render("a\n\n*x [**a*]b*"));
+        assertEquals("<p>" + PADDING + "</p>\n" + expected, render(PADDING + "\n\n*x [**a*]b*"));
+        assertEquals("<p>*x [<em><em>a</em>]b</em></p>\n", expected);
+    }
+
     private static final String PADDING = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     private static String firstLinkRef(Node node) {

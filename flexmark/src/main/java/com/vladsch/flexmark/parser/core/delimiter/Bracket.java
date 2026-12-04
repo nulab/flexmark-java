@@ -101,8 +101,13 @@ public class Bracket {
             int innerOffset = inner.getInput().subSequence(inner.getStartIndex(), inner.getEndIndex()).getEndOffset();
             if (innerOffset >= endOffset) break;
             if (innerOffset >= startOffset && !inner.isMatched()) {
-                // inside our region, delimiters that pair with each other inside the region do not straddle it
-                if (!(inner.canClose() && removeLastOpener(openers, inner.getDelimiterChar()))) {
+                // inside our region, delimiter runs that pair with each other inside the region do not straddle it
+                Delimiter opener = inner.canClose() ? lastOpener(openers, inner.getDelimiterChar()) : null;
+                if (opener != null) {
+                    // runs of different lengths leave delimiters over, which could pair outside of the region
+                    if (opener.getNumDelims() != inner.getNumDelims()) return true;
+                    openers.remove(opener);
+                } else {
                     if (!inner.canOpen()) return true;
                     openers.add(inner);
                 }
@@ -113,13 +118,12 @@ public class Bracket {
         return !openers.isEmpty();
     }
 
-    private static boolean removeLastOpener(ArrayList<Delimiter> openers, char delimiterChar) {
+    private static Delimiter lastOpener(ArrayList<Delimiter> openers, char delimiterChar) {
         for (int i = openers.size(); i-- > 0; ) {
             if (openers.get(i).getDelimiterChar() == delimiterChar) {
-                openers.remove(i);
-                return true;
+                return openers.get(i);
             }
         }
-        return false;
+        return null;
     }
 }
