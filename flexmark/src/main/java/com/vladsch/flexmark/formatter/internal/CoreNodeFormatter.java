@@ -1107,26 +1107,27 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     // The parser trims the whitespace inside the brackets from link text and reference labels, but it is part of the
     // source: "[ \\]](/u)" is not "[\\]](/u)" and "[a][- ]" is not "[a][-]". Write it back, as is.
-    // Whitespace with a line break is left out: the line break is written by the soft line break nodes of the text.
-    private static void appendWhiteSpaceBefore(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing) {
+    // In link text, whitespace with a line break is left out: the line break is written by the soft line break nodes of
+    // the text. A reference label is written from its source text, which has no such nodes, so withEol keeps it.
+    private static void appendWhiteSpaceBefore(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing, boolean withEol) {
         if (opening.isNull() || closing.isNull()) return;
         if (text.isNull() || text.isEmpty()) {
             // all whitespace between the markers, written once
-            appendSpacesBetween(markdown, opening, closing);
+            appendSpacesBetween(markdown, opening, closing, withEol);
         } else {
-            appendSpacesBetween(markdown, opening, text);
+            appendSpacesBetween(markdown, opening, text, withEol);
         }
     }
 
-    private static void appendWhiteSpaceAfter(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing) {
+    private static void appendWhiteSpaceAfter(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing, boolean withEol) {
         if (opening.isNull() || closing.isNull()) return;
         if (!(text.isNull() || text.isEmpty())) {
-            appendSpacesBetween(markdown, text, closing);
+            appendSpacesBetween(markdown, text, closing, withEol);
         }
     }
 
-    private static void appendSpacesBetween(MarkdownWriter markdown, BasedSequence prev, BasedSequence next) {
-        if (prev.getEndOffset() < next.getStartOffset() && prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset()).indexOfAny(CharPredicate.ANY_EOL) == -1) {
+    private static void appendSpacesBetween(MarkdownWriter markdown, BasedSequence prev, BasedSequence next, boolean withEol) {
+        if (prev.getEndOffset() < next.getStartOffset() && (withEol || prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset()).indexOfAny(CharPredicate.ANY_EOL) == -1)) {
             FormatterUtils.appendWhiteSpaceBetween(markdown, prev, next, true, false, false);
         }
     }
@@ -1140,7 +1141,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
         if (!formatterOptions.optimizedInlineRendering || context.isTransformingText()) {
             markdown.append(node.getTextOpeningMarker());
-            appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+            appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
             if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                 if (formatterOptions.rightMargin > 0) {
                     // no wrapping of link text
@@ -1151,7 +1152,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             } else {
                 markdown.appendTranslating(node.getText());
             }
-            appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+            appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
             markdown.append(node.getTextClosingMarker());
 
             markdown.append(node.getLinkOpeningMarker());
@@ -1206,24 +1207,24 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
-                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     appendReference(node.getText(), context, markdown);
-                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
-                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
@@ -1240,9 +1241,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     context.renderChildren(node);
-                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
@@ -1260,28 +1261,28 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     appendReference(node.getReference(), context, markdown);
-                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                         context.renderChildren(node);
                     } else {
                         appendReference(node.getText(), context, markdown);
                     }
-                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
-                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
@@ -1298,9 +1299,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
-                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     context.renderChildren(node);
-                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker());
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());

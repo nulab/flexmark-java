@@ -949,7 +949,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                         refIsDefined = true;
                     } else {
                         // need to test if we are cutting in the middle of some other delimiters matching, if we are not then we will make this into a tentative
-                        if (!opener.isStraddling(ref)) {
+                        if (!opener.isStraddling(ref, delimiterProcessors)) {
                             // link ref, otherwise we will break
                             // it is the innermost ref and is bare, if not bare then we treat it as a ref
 

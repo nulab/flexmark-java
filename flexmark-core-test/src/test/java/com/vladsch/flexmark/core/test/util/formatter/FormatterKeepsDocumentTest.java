@@ -191,6 +191,14 @@ public class FormatterKeepsDocumentTest {
     }
 
     @Test
+    public void lineBreakInReferenceLabelIsKept() {
+        // the label is written from its source text, which has no soft line break nodes to write the line break
+        assertFormatted("[a][\n b]", "[a][\n b]\n");
+        assertFormatted("[a][b\n]", "[a][b\n]\n");
+        assertFormatted("![a][\nb]", "![a][\nb]\n");
+    }
+
+    @Test
     public void referenceInsideBlockQuoteKeepsPrefixedBlankLine() {
         assertFormatted("> [r]: a\n> b", "> [r]: a\n>\n> b\n\n");
     }

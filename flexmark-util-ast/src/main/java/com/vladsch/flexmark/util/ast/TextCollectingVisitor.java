@@ -70,6 +70,21 @@ public class TextCollectingVisitor {
         return out.toString();
     }
 
+    /**
+     * Collect the text of the children of the node, without the text the node itself adds, such as the literal
+     * brackets of an undefined reference
+     *
+     * @param node  node whose children to collect
+     * @param flags collection flags
+     * @return collected text
+     */
+    public String collectAndGetChildrenText(Node node, int flags) {
+        out = SpaceInsertingSequenceBuilder.emptyBuilder(node.getChars(), flags);
+        this.flags = flags;
+        myVisitor.visitChildren(node);
+        return out.toString();
+    }
+
     public BasedSequence collectAndGetSequence(Node node, int flags) {
         collect(node, flags);
         return out.toSequence();

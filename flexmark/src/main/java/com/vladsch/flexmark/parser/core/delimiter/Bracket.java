@@ -3,7 +3,12 @@ package com.vladsch.flexmark.parser.core.delimiter;
 import com.vladsch.flexmark.ast.Text;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 
+import com.vladsch.flexmark.parser.delimiter.DelimiterProcessor;
+
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Opening bracket for links (<code>[</code>) or images (<code>![</code>).
@@ -91,39 +96,55 @@ public class Bracket {
     }
 
     public boolean isStraddling(BasedSequence nodeChars) {
-        // first see if we have any closers in our span
+        return isStraddling(nodeChars, Collections.emptyMap());
+    }
+
+    /**
+     * Whether a delimiter in the region of nodeChars pairs with one outside of it.
+     *
+     * @param nodeChars           region of the reference
+     * @param delimiterProcessors delimiter processors by delimiter character, which decide whether two runs inside the
+     *                            region can pair; a run without a processor is taken to pair outside of the region
+     * @return true if the region straddles delimiters
+     */
+    public boolean isStraddling(BasedSequence nodeChars, Map<Character, DelimiterProcessor> delimiterProcessors) {
         int startOffset = nodeChars.getStartOffset();
         int endOffset = nodeChars.getEndOffset();
         Delimiter inner = previousDelimiter == null ? null : previousDelimiter.getNext();
-        ArrayList<Delimiter> openers = new ArrayList<>();
+        // unpaired openers in the region, by delimiter character
+        HashMap<Character, ArrayList<Delimiter>> openers = new HashMap<>();
+        int openerCount = 0;
         while (inner != null) {
             // delimiter indices are relative to the inline input, nodeChars offsets are absolute
             int innerOffset = inner.getInput().subSequence(inner.getStartIndex(), inner.getEndIndex()).getEndOffset();
             if (innerOffset >= endOffset) break;
             if (innerOffset >= startOffset && !inner.isMatched()) {
                 // inside our region, delimiter runs that pair with each other inside the region do not straddle it
-                Delimiter opener = inner.canClose() ? lastOpener(openers, inner.getDelimiterChar()) : null;
-                if (opener != null) {
-                    // runs of different lengths leave delimiters over, which could pair outside of the region
-                    if (opener.getNumDelims() != inner.getNumDelims()) return true;
-                    openers.remove(opener);
+                ArrayList<Delimiter> sameChar = openers.get(inner.getDelimiterChar());
+                if (inner.canClose() && sameChar != null && !sameChar.isEmpty()) {
+                    if (!pairsFully(sameChar.get(sameChar.size() - 1), inner, delimiterProcessors)) return true;
+                    sameChar.remove(sameChar.size() - 1);
+                    openerCount--;
                 } else {
                     if (!inner.canOpen()) return true;
-                    openers.add(inner);
+                    openers.computeIfAbsent(inner.getDelimiterChar(), c -> new ArrayList<>()).add(inner);
+                    openerCount++;
                 }
             }
             inner = inner.getNext();
         }
         // an opener left unpaired in the region would pair outside of it
-        return !openers.isEmpty();
+        return openerCount > 0;
     }
 
-    private static Delimiter lastOpener(ArrayList<Delimiter> openers, char delimiterChar) {
-        for (int i = openers.size(); i-- > 0; ) {
-            if (openers.get(i).getDelimiterChar() == delimiterChar) {
-                return openers.get(i);
-            }
-        }
-        return null;
+    /**
+     * Runs that use up each other: of the same length, which only open and only close, so the "multiple of 3" rule of
+     * emphasis does not apply, and accepted by their delimiter processor. Otherwise delimiters could be left over, or
+     * not pair, and match outside of the region.
+     */
+    private static boolean pairsFully(Delimiter opener, Delimiter closer, Map<Character, DelimiterProcessor> delimiterProcessors) {
+        if (opener.getNumDelims() != closer.getNumDelims() || opener.canClose() || closer.canOpen()) return false;
+        DelimiterProcessor delimiterProcessor = delimiterProcessors.get(opener.getDelimiterChar());
+        return delimiterProcessor != null && delimiterProcessor.getDelimiterUse(opener, closer) > 0;
     }
 }

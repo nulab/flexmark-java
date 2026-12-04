@@ -75,6 +75,15 @@ public class EmphasisInUndefinedReferenceTest {
         assertEquals("<p>*x [<em><em>a</em>]b</em></p>\n", expected);
     }
 
+    @Test
+    public void runsThatCannotPairInsideBracketsStraddle() {
+        // the "***" runs inside the brackets can both open and close, so the "multiple of 3" rule keeps them apart
+        String expected = render("*x [a***b***c] y*");
+        assertEquals("<p>a</p>\n" + expected, render("a\n\n*x [a***b***c] y*"));
+        assertEquals("<p>" + PADDING + "</p>\n" + expected, render(PADDING + "\n\n*x [a***b***c] y*"));
+        assertEquals("<p><em>x [a</em><strong>b</strong><em>c] y</em></p>\n", expected);
+    }
+
     private static final String PADDING = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     private static String firstLinkRef(Node node) {

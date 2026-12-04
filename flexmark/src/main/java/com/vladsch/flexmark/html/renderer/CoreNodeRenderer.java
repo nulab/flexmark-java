@@ -714,7 +714,8 @@ public class CoreNodeRenderer implements NodeRenderer {
             html.text(Escaping.normalizeEOL(node.getChars().unescape()));
         } else {
             if (!(context.isDoNotRenderLinks() || isSuppressed)) {
-                String altText = new TextCollectingVisitor().collectAndGetText(node);
+                // the image is rendered, even when a link resolver resolved an undefined reference, so its own brackets are not alt text
+                String altText = new TextCollectingVisitor().collectAndGetChildrenText(node, 0);
                 Attributes attributes = resolvedLink.getNonNullAttributes();
 
                 html.attr("src", resolvedLink.getUrl());

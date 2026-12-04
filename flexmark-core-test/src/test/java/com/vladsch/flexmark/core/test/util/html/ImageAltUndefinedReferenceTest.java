@@ -1,9 +1,16 @@
 package com.vladsch.flexmark.core.test.util.html;
 
 import com.vladsch.flexmark.html.HtmlRenderer;
+import com.vladsch.flexmark.html.IndependentLinkResolverFactory;
+import com.vladsch.flexmark.html.LinkResolver;
+import com.vladsch.flexmark.html.LinkResolverFactory;
+import com.vladsch.flexmark.html.renderer.LinkResolverBasicContext;
+import com.vladsch.flexmark.html.renderer.LinkStatus;
+import com.vladsch.flexmark.html.renderer.LinkType;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.MutableDataSet;
+import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -63,5 +70,21 @@ public class ImageAltUndefinedReferenceTest {
                 .toImmutable();
         String html = HtmlRenderer.builder(options).build().render(Parser.builder(options).build().parse("# a [b][c] d"));
         assertEquals("<h1 id=\"a-b-d\">a [b][c] d</h1>\n", html);
+    }
+
+    @Test
+    public void imageReferenceResolvedByLinkResolver_usesText() {
+        // the reference is not defined in the document, but the image is rendered, so its own brackets are not alt text
+        LinkResolverFactory factory = new IndependentLinkResolverFactory() {
+            @NotNull
+            @Override
+            public LinkResolver apply(@NotNull LinkResolverBasicContext context) {
+                return (node, context1, link) -> link.getLinkType() == LinkType.IMAGE_REF && link.getUrl().equals("photo")
+                        ? link.withStatus(LinkStatus.VALID).withUrl("/photo.png") : link;
+            }
+        };
+        HtmlRenderer renderer = HtmlRenderer.builder().linkResolverFactory(factory).build();
+        assertEquals("<p><img src=\"/photo.png\" alt=\"photo\" /></p>\n", renderer.render(PARSER.parse("![photo]")));
+        assertEquals("<p><img src=\"/photo.png\" alt=\"[x] y\" /></p>\n", renderer.render(PARSER.parse("![[x] y][photo]")));
     }
 }
