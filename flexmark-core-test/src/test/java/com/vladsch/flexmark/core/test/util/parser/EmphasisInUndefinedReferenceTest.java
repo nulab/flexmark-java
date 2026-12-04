@@ -84,6 +84,15 @@ public class EmphasisInUndefinedReferenceTest {
         assertEquals("<p><em>x [a</em><strong>b</strong><em>c] y</em></p>\n", expected);
     }
 
+    @Test
+    public void crossingRunsInsideBracketsStraddle() {
+        // the inner "*" pair removes the "_" opener between its runs, so the "_" before "]" pairs outside of the brackets
+        String expected = render("_x [*a _b* c_] y_");
+        assertEquals("<p>a</p>\n" + expected, render("a\n\n_x [*a _b* c_] y_"));
+        assertEquals("<p>" + PADDING + "</p>\n" + expected, render(PADDING + "\n\n_x [*a _b* c_] y_"));
+        assertEquals("<p><em>x [<em>a _b</em> c</em>] y_</p>\n", expected);
+    }
+
     private static final String PADDING = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     private static String firstLinkRef(Node node) {

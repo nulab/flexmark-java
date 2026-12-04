@@ -8,6 +8,7 @@ import com.vladsch.flexmark.html.renderer.LinkResolverBasicContext;
 import com.vladsch.flexmark.html.renderer.LinkStatus;
 import com.vladsch.flexmark.html.renderer.LinkType;
 import com.vladsch.flexmark.parser.Parser;
+import com.vladsch.flexmark.util.ast.Document;
 import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.MutableDataSet;
 import org.jetbrains.annotations.NotNull;
@@ -86,5 +87,13 @@ public class ImageAltUndefinedReferenceTest {
         HtmlRenderer renderer = HtmlRenderer.builder().linkResolverFactory(factory).build();
         assertEquals("<p><img src=\"/photo.png\" alt=\"photo\" /></p>\n", renderer.render(PARSER.parse("![photo]")));
         assertEquals("<p><img src=\"/photo.png\" alt=\"[x] y\" /></p>\n", renderer.render(PARSER.parse("![[x] y][photo]")));
+    }
+
+    @Test
+    public void referenceTransferredAfterParsing() {
+        // a reference transferred into the document defines a reference that was undefined when it was parsed
+        Document document = PARSER.parse("![[x]]()");
+        PARSER.transferReferences(document, PARSER.parse("[x]: /u\n"), null);
+        assertEquals("<p><img src=\"\" alt=\"x\" /></p>\n", RENDERER.render(document));
     }
 }

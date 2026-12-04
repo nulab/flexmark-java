@@ -1127,8 +1127,14 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     }
 
     private static void appendSpacesBetween(MarkdownWriter markdown, BasedSequence prev, BasedSequence next, boolean withEol) {
-        if (prev.getEndOffset() < next.getStartOffset() && (withEol || prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset()).indexOfAny(CharPredicate.ANY_EOL) == -1)) {
+        if (prev.getEndOffset() >= next.getStartOffset()) return;
+        BasedSequence gap = prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset());
+        if (gap.indexOfAny(CharPredicate.ANY_EOL) == -1) {
             FormatterUtils.appendWhiteSpaceBetween(markdown, prev, next, true, false, false);
+        } else if (withEol) {
+            // the source text after the line break holds the container prefix and the indent, which is not part of
+            // the label: the writer adds the prefix, so write the line break only
+            markdown.append('\n');
         }
     }
 

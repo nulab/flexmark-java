@@ -111,30 +111,33 @@ public class Bracket {
         int startOffset = nodeChars.getStartOffset();
         int endOffset = nodeChars.getEndOffset();
         Delimiter inner = previousDelimiter == null ? null : previousDelimiter.getNext();
-        // unpaired openers in the region, by delimiter character
-        HashMap<Character, ArrayList<Delimiter>> openers = new HashMap<>();
-        int openerCount = 0;
+        // unpaired openers in the region, in order, and how many of them there are by delimiter character
+        ArrayList<Delimiter> openers = new ArrayList<>();
+        HashMap<Character, Integer> openerCounts = new HashMap<>();
         while (inner != null) {
             // delimiter indices are relative to the inline input, nodeChars offsets are absolute
             int innerOffset = inner.getInput().subSequence(inner.getStartIndex(), inner.getEndIndex()).getEndOffset();
             if (innerOffset >= endOffset) break;
             if (innerOffset >= startOffset && !inner.isMatched()) {
                 // inside our region, delimiter runs that pair with each other inside the region do not straddle it
-                ArrayList<Delimiter> sameChar = openers.get(inner.getDelimiterChar());
-                if (inner.canClose() && sameChar != null && !sameChar.isEmpty()) {
-                    if (!pairsFully(sameChar.get(sameChar.size() - 1), inner, delimiterProcessors)) return true;
-                    sameChar.remove(sameChar.size() - 1);
-                    openerCount--;
+                char delimiterChar = inner.getDelimiterChar();
+                if (inner.canClose() && openerCounts.getOrDefault(delimiterChar, 0) > 0) {
+                    // the closer pairs with the last opener of its character: when other openers came after that one,
+                    // the pairs cross, and processing the inner pair removes those openers, so take it as straddling
+                    Delimiter opener = openers.get(openers.size() - 1);
+                    if (opener.getDelimiterChar() != delimiterChar || !pairsFully(opener, inner, delimiterProcessors)) return true;
+                    openers.remove(openers.size() - 1);
+                    openerCounts.merge(delimiterChar, -1, Integer::sum);
                 } else {
                     if (!inner.canOpen()) return true;
-                    openers.computeIfAbsent(inner.getDelimiterChar(), c -> new ArrayList<>()).add(inner);
-                    openerCount++;
+                    openers.add(inner);
+                    openerCounts.merge(delimiterChar, 1, Integer::sum);
                 }
             }
             inner = inner.getNext();
         }
         // an opener left unpaired in the region would pair outside of it
-        return openerCount > 0;
+        return !openers.isEmpty();
     }
 
     /**

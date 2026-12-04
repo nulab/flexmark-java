@@ -219,6 +219,15 @@ public abstract class RefNode extends Node implements LinkRefDerived, Referencin
         }
     }
 
+    // a node that is not attached to a document has no references to look up
+    private boolean isDefinedInDocument() {
+        Node node = this;
+        while (node != null && !(node instanceof Document)) {
+            node = node.getParent();
+        }
+        return node != null && getReferenceNode((Document) node) != null;
+    }
+
     @Override
     public boolean collectText(ISequenceBuilder<? extends ISequenceBuilder<?, BasedSequence>, BasedSequence> out, int flags, NodeVisitor nodeVisitor) {
         // images no longer add alt text
@@ -235,9 +244,10 @@ public abstract class RefNode extends Node implements LinkRefDerived, Referencin
                 nodeVisitor.visitChildren(this);
                 if (BitFieldSet.any(flags, F_NO_TRIM_REF_TEXT_END)) out.append(getChars().baseSubSequence(segments[1].getEndOffset(), segments[2].getStartOffset()));
                 return false;
-            } else if (!isDefined() && !BitFieldSet.any(flags, F_FOR_HEADING_ID)) {
+            } else if (!BitFieldSet.any(flags, F_FOR_HEADING_ID) && !isDefined() && !isDefinedInDocument()) {
                 // an undefined reference is literal text, keep its brackets and reference label like the HTML renderer does
                 // heading ids keep using the text only so existing anchors do not change
+                // a reference transferred into the document after parsing defines it, so the document is checked again
                 if (hasChildren()) {
                     BasedSequence childChars = getChildChars();
                     appendLiteralText(out, flags, getChars().prefixOf(childChars));
