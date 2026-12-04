@@ -155,11 +155,12 @@ public class CoreNodeRenderer implements NodeRenderer {
             }
         }
 
-        html.srcPosWithEOL(node.getContentChars()).withAttr(CODE_CONTENT).tag("code");
+        BasedSequence contentChars = node.getContentChars();
+        html.srcPosWithEOL(contentChars).withAttr(CODE_CONTENT).tag("code");
         if (codeContentBlock) {
             context.renderChildren(node);
         } else {
-            html.text(node.getContentChars().normalizeEOL());
+            html.text(contentChars.normalizeEOL());
         }
         html.tag("/code");
         html.tag("/pre").closePre();
@@ -180,11 +181,12 @@ public class CoreNodeRenderer implements NodeRenderer {
             html.attr("class", noLanguageClass);
         }
 
-        html.srcPosWithEOL(node.getContentChars()).withAttr(CODE_CONTENT).tag("code");
+        BasedSequence contentChars = node.getContentChars();
+        html.srcPosWithEOL(contentChars).withAttr(CODE_CONTENT).tag("code");
         if (codeContentBlock) {
             context.renderChildren(node);
         } else {
-            html.text(node.getContentChars().trimTailBlankLines().normalizeEndWithEOL());
+            html.text(contentChars.trimTailBlankLines().normalizeEndWithEOL());
         }
         html.tag("/code");
         html.tag("/pre").closePre();

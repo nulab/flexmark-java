@@ -36,7 +36,12 @@ final public class StringSequenceBuilder implements ISequenceBuilder<StringSeque
     @Override
     public StringSequenceBuilder append(@Nullable CharSequence chars, int startIndex, int endIndex) {
         if (chars != null && chars.length() > 0 && startIndex < endIndex) {
-            segments.append(chars, startIndex, endIndex);
+            if (startIndex == 0 && chars instanceof String && endIndex == chars.length()) {
+                // whole String is appended by array copy instead of char by char
+                segments.append((String) chars);
+            } else {
+                segments.append(chars, startIndex, endIndex);
+            }
         }
         return this;
     }

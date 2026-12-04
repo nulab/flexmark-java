@@ -98,6 +98,17 @@ final public class SubSequence extends BasedSequenceImpl {
 
     @NotNull
     @Override
+    public String toString() {
+        if (charSequence instanceof String) {
+            // same result as the character by character copy in IRichSequenceBase, which maps NUL to ENC_NUL in charAt()
+            String text = ((String) charSequence).substring(startOffset, endOffset);
+            return text.indexOf(SequenceUtils.NUL) == -1 ? text : text.replace(SequenceUtils.NUL, SequenceUtils.ENC_NUL);
+        }
+        return super.toString();
+    }
+
+    @NotNull
+    @Override
     public Range getSourceRange() {
         return Range.of(startOffset, endOffset);
     }
