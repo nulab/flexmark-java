@@ -628,6 +628,58 @@ public class FormatterUtils {
         }
     }
 
+    /**
+     * Whether a block is the first block of a list item, which is written on the line of the item's marker.
+     * Such a block must not start with a blank line: the item would end on the marker line and the block would follow it.
+     *
+     * @param node    block node
+     * @param context formatter context
+     * @return true if the block is written on the list item marker line
+     */
+    public static boolean isFirstListItemChild(Node node, NodeFormatterContext context) {
+        Node parent = node.getParent();
+        return FIRST_LIST_ITEM_CHILD.get(context.getDocument()) && parent instanceof ListItem && parent.getFirstChildAnyNot(BlankLine.class) == node;
+    }
+
+    /**
+     * Start a block with a blank line, unless it is written on the list item marker line
+     *
+     * @param node     block node
+     * @param context  formatter context
+     * @param markdown markdown writer
+     */
+    public static void blankLineBeforeBlock(Node node, NodeFormatterContext context, MarkdownWriter markdown) {
+        if (!isFirstListItemChild(node, context)) {
+            markdown.blankLine();
+        }
+    }
+
+    /**
+     * End a block with a tail blank line, unless it is the last block of a list item in a list that is not loose:
+     * the list writes the blank lines between its items, and a blank line between items would make the list loose.
+     * The block's last line is ended in either case.
+     *
+     * @param node     block node
+     * @param context  formatter context
+     * @param markdown markdown writer
+     */
+    public static void tailBlankLineAfterBlock(Node node, NodeFormatterContext context, MarkdownWriter markdown) {
+        if (context.isTransformingText() || !(node.getParent() instanceof ListItem) || !isLastOfItem(node) || isLooseListSpacing(node.getParent(), context)) {
+            markdown.tailBlankLine();
+        } else {
+            markdown.line();
+        }
+    }
+
+    static boolean isLooseListSpacing(Node listItem, NodeFormatterContext context) {
+        ListSpacing itemSpacing = LIST_ITEM_SPACING.get(context.getDocument());
+        if (itemSpacing == ListSpacing.LOOSE) return true;
+        if (itemSpacing == ListSpacing.TIGHT) return false;
+        // as is
+        Node list = listItem.getParent();
+        return list instanceof ListBlock && ((ListBlock) list).isLoose();
+    }
+
     public static void renderBlockQuoteLike(BlockQuoteLike node, NodeFormatterContext context, MarkdownWriter markdown) {
         FormatterOptions formatterOptions = context.getFormatterOptions();
 
@@ -635,9 +687,16 @@ public class FormatterUtils {
 
         markdown.pushPrefix();
 
+        boolean writtenEmpty = false;
         if (!FIRST_LIST_ITEM_CHILD.get(context.getDocument())) {
             if (formatterOptions.blockQuoteBlankLines) {
                 markdown.blankLine();
+            }
+
+            if (((Node) node).getFirstChildAnyNot(BlankLine.class) == null) {
+                // no child writes a line with the prefix, so write the marker or the block quote is lost
+                markdown.append(node.getOpeningMarker()).line();
+                writtenEmpty = true;
             }
             markdown.setPrefix(combinedPrefix, false);
         } else {
@@ -650,7 +709,7 @@ public class FormatterUtils {
         context.renderChildren((Node) node);
         markdown.popPrefix();
 
-        if (formatterOptions.blockQuoteBlankLines && (lines < markdown.getLineCountWithPending() && !FIRST_LIST_ITEM_CHILD.get(context.getDocument())))
+        if (formatterOptions.blockQuoteBlankLines && ((writtenEmpty || lines < markdown.getLineCountWithPending()) && !FIRST_LIST_ITEM_CHILD.get(context.getDocument())))
             markdown.tailBlankLine();
     }
 }

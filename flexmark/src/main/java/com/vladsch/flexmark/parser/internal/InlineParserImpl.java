@@ -248,7 +248,9 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
      */
     @Override
     public int preProcessBlock(Paragraph block, ParserState state) {
-        BasedSequence contentChars = block.getChars();
+        // the content lines leave out the prefixes of continuation lines, like the block quote markers, which the
+        // block's chars still hold
+        BasedSequence contentChars = block.getContentChars();
 
         // try parsing the beginning as link reference definitions:
         int leadingSpaces = contentChars.countLeading(CharPredicate.SPACE_TAB);
@@ -311,6 +313,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         int beforeTitle = index;
         spnl();
         title = parseLinkTitle();
+        int afterTitle = index;
         if (title == null) {
             // rewind before spaces
             index = beforeTitle;
@@ -342,6 +345,8 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         }
 
         Reference reference = new Reference(rawLabel, dest, title);
+        // span the input, not the source: in a block quote the source between the lines holds the `>` prefixes
+        reference.setChars(input.subSequence(startIndex, title == null ? beforeTitle : afterTitle));
 
         // NOTE: whether first or last reference is kept is defined by the repository modify behavior setting
         // for CommonMark this is set in the initializeDocument() function of the inline parser
@@ -944,7 +949,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                         refIsDefined = true;
                     } else {
                         // need to test if we are cutting in the middle of some other delimiters matching, if we are not then we will make this into a tentative
-                        if (!opener.isStraddling(ref)) {
+                        if (!opener.isStraddling(ref, delimiterProcessors)) {
                             // link ref, otherwise we will break
                             // it is the innermost ref and is bare, if not bare then we treat it as a ref
 
@@ -1203,6 +1208,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         } else {
             if (linkDestinationParser != null) {
                 BasedSequence match = linkDestinationParser.parseLinkDestination(input, index);
+                if (match == null) return null;
                 index += match.length();
                 return match;
             } else {

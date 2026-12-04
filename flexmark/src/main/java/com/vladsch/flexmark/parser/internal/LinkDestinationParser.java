@@ -58,6 +58,12 @@ nestedStrongEmphasis(com.vladsch.flexmark.test.PathologicalSpcUrlTest) took 5 ms
  * `
  */
 public class LinkDestinationParser {
+    /**
+     * Maximum nesting of unescaped parentheses in a non-angled destination. CommonMark 0.29 6.5 lets
+     * implementations limit it (at least 3 levels); a deeper destination is not a destination.
+     */
+    final public static int MAX_PAREN_NESTING = 32;
+
     final public BitSet EXCLUDED_0_TO_SPACE_CHARS;
     final public BitSet JEKYLL_EXCLUDED_CHARS;
     final public BitSet PAREN_EXCLUDED_CHARS;
@@ -98,6 +104,13 @@ public class LinkDestinationParser {
         PAREN_QUOTE_CHARS = getCharSet("\"'");
     }
 
+    /**
+     * Parse a non-angled link destination
+     *
+     * @param input      input sequence
+     * @param startIndex start of the destination
+     * @return the destination, possibly empty, or null if its parentheses are not balanced
+     */
     public BasedSequence parseLinkDestination(BasedSequence input, int startIndex) {
         int iMax = input.length();
         int lastMatch = startIndex;
@@ -203,15 +216,14 @@ public class LinkDestinationParser {
                         } else if (c == '(') {
                             if (openJekyllState != 2) {
                                 if (allowMatchedParentheses) {
-                                    openParenCount++;
+                                    // CommonMark allows a nesting limit; without one every unclosed `](` rescans to the end of the input
+                                    if (++openParenCount > MAX_PAREN_NESTING) return null;
                                 } else {
                                     if (openParenCount == 0) {
                                         openParenCount++;
                                     } else {
                                         // invalid, parentheses need escaping beyond 1
-                                        lastMatch = startIndex;
-                                        openParenState = -1;
-                                        break;
+                                        return input.subSequence(startIndex, startIndex);
                                     }
                                 }
                             }
@@ -261,6 +273,12 @@ public class LinkDestinationParser {
             if (openJekyllState <= 0 && openParenState == -1) {
                 break;
             }
+        }
+
+        // CommonMark: a non-angled destination must not contain unbalanced parentheses.
+        // Jekyll macro mode keeps its own looser handling.
+        if (openParenCount > 0 && !parseJekyllMacrosInUrls) {
+            return null;
         }
 
         // always have something even if it is empty

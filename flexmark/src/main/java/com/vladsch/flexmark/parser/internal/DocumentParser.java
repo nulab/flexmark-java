@@ -27,6 +27,7 @@ import java.io.Reader;
 import java.util.*;
 
 import static com.vladsch.flexmark.parser.Parser.BLANK_LINES_IN_AST;
+import static com.vladsch.flexmark.parser.Parser.BLOCK_NESTING_LIMIT;
 import static com.vladsch.flexmark.parser.Parser.TRACK_DOCUMENT_LINES;
 
 public class DocumentParser implements ParserState {
@@ -116,6 +117,7 @@ public class DocumentParser implements ParserState {
     final private DocumentBlockParser documentBlockParser;
     final private boolean blankLinesInAst;
     final private boolean trackDocumentLines;
+    final private int blockNestingLimit;
     final private List<BasedSequence> lineSegments = new ArrayList<>();
     final private List<BlockParser> activeBlockParsers = new ArrayList<>();
     final private ClassifyingBlockTracker blockTracker = new ClassifyingBlockTracker();
@@ -193,6 +195,7 @@ public class DocumentParser implements ParserState {
         this.currentPhase = ParserPhase.STARTING;
         this.blankLinesInAst = BLANK_LINES_IN_AST.get(options);
         this.trackDocumentLines = TRACK_DOCUMENT_LINES.get(options);
+        this.blockNestingLimit = BLOCK_NESTING_LIMIT.get(options);
     }
 
     @Override
@@ -700,11 +703,43 @@ public class DocumentParser implements ParserState {
             if (blockParser.canInterruptBy(blockParserFactory)) {
                 BlockStart result = blockParserFactory.tryStart(this, matchedBlockParser);
                 if (result instanceof BlockStartImpl) {
-                    return (BlockStartImpl) result;
+                    BlockStartImpl blockStart = (BlockStartImpl) result;
+                    if (blockNestingLimit > 0 && isBeyondNestingLimit(blockParser, blockStart)) {
+                        // nesting limit reached: leave the text to the deepest allowed container
+                        continue;
+                    }
+                    return blockStart;
                 }
             }
         }
         return null;
+    }
+
+    private boolean isBeyondNestingLimit(BlockParser blockParser, BlockStartImpl blockStart) {
+        // the active parsers are the chain of open blocks from the document, a non-container such as a paragraph
+        // is closed when a block starts, so the blocks go at least into its parent
+        int depth = activeBlockParsers.lastIndexOf(blockParser);
+        if (depth > 0 && !blockParser.isContainer()) depth--;
+        if (depth < 0 || !opensContainerDeeperThan(blockStart, blockNestingLimit - depth)) return false;
+
+        // addChild() closes the matched parsers that cannot contain the first started block, as a sibling list
+        // closes the list before it, so the blocks go into the nearest active ancestor that can contain it.
+        // canContain() is only asked here, at the limit, since some parsers update their state in it.
+        BlockParser first = blockStart.getBlockParsers()[0];
+        while (depth > 0 && !activeBlockParsers.get(depth).canContain(this, first, first.getBlock())) {
+            depth--;
+        }
+        return opensContainerDeeperThan(blockStart, blockNestingLimit - depth);
+    }
+
+    private static boolean opensContainerDeeperThan(BlockStartImpl blockStart, int availableDepth) {
+        BlockParser[] blockParsers = blockStart.getBlockParsers();
+        if (blockParsers.length <= availableDepth) return false;
+
+        for (BlockParser blockParser : blockParsers) {
+            if (blockParser.isContainer()) return true;
+        }
+        return false;
     }
 
     /**

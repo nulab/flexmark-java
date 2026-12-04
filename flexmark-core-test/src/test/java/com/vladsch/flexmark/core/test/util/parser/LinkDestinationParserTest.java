@@ -6,6 +6,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 public class LinkDestinationParserTest {
     LinkDestinationParser noParenParser;
@@ -33,6 +34,9 @@ public class LinkDestinationParserTest {
     @Test public void test_Normal7() { assertEquals("(abc)", normalParser.parseLinkDestination(CharSubSequence.of("(abc)"), 0).toString()); }
     @Test public void test_Normal8() { assertEquals("\\(abc", normalParser.parseLinkDestination(CharSubSequence.of("\\(abc)"), 0).toString()); }
     @Test public void test_Normal9() { assertEquals("abc\\", normalParser.parseLinkDestination(CharSubSequence.of("abc\\ "), 0).toString()); }
+    @Test public void test_Normal11() { assertNull(normalParser.parseLinkDestination(CharSubSequence.of("a(b "), 0)); }
+    @Test public void test_Normal12() { assertNull(normalParser.parseLinkDestination(CharSubSequence.of("a(b"), 0)); }
+    @Test public void test_Normal13() { assertNull(normalParser.parseLinkDestination(CharSubSequence.of("((a)"), 0)); }
     @Test public void test_Normal10() { assertEquals("((abc))", normalParser.parseLinkDestination(CharSubSequence.of("((abc))"), 0).toString()); }
 
     @Test public void test_NoParen1() { assertEquals("", noParenParser.parseLinkDestination(CharSubSequence.of(""), 0).toString()); }
@@ -45,9 +49,12 @@ public class LinkDestinationParserTest {
     @Test public void test_NoParen8() { assertEquals("\\(abc", noParenParser.parseLinkDestination(CharSubSequence.of("\\(abc)"), 0).toString()); }
     @Test public void test_NoParen9() { assertEquals("abc\\", noParenParser.parseLinkDestination(CharSubSequence.of("abc\\ "), 0).toString()); }
     @Test public void test_NoParen10() {assertEquals("", noParenParser.parseLinkDestination(CharSubSequence.of("((abc))"), 0).toString()); }
+    @Test public void test_NoParen13() { assertNull(noParenParser.parseLinkDestination(CharSubSequence.of("(abc"), 0)); }
     @Test public void test_NoParen11() { assertEquals("", noParenParser.parseLinkDestination(CharSubSequence.of("(abc()"), 0).toString()); }
     @Test public void test_NoParen12() { assertEquals("", noParenParser.parseLinkDestination(CharSubSequence.of("(abc(())"), 0).toString()); }
 
+    @Test public void test_Spaces16() { assertNull(spacesParser.parseLinkDestination(CharSubSequence.of("a(b c"), 0)); }
+    @Test public void test_Spaces17() { assertNull(spacesParser.parseLinkDestination(CharSubSequence.of("a(b \"t\""), 0)); }
     @Test public void test_Spaces1() { assertEquals("ab c", spacesParser.parseLinkDestination(CharSubSequence.of("ab c"), 0).toString()); }
     @Test public void test_Spaces2() { assertEquals("b c", spacesParser.parseLinkDestination(CharSubSequence.of("ab c"), 1).toString()); }
     @Test public void test_Spaces3() { assertEquals("b c", spacesParser.parseLinkDestination(CharSubSequence.of("ab c "), 1).toString()); }

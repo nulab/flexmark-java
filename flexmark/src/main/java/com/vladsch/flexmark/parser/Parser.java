@@ -45,6 +45,20 @@ public class Parser implements IParse {
 
     final public static DataKey<Boolean> TRACK_DOCUMENT_LINES = new DataKey<>("TRACK_DOCUMENT_LINES", false);
 
+    /**
+     * Maximum depth of nested block containers (block quotes, lists, list items, footnotes, definition items and other
+     * container blocks), counted as nodes below the document. A list item costs two levels (the list and its item),
+     * a block quote one.
+     * <p>
+     * A container start that would nest deeper than this is not opened; its text stays in the deepest allowed container,
+     * usually as paragraph text. Leaf blocks (headings, code blocks, ...) still start at the deepest level.
+     * The renderers, the formatter and the visitors recurse once per nesting level, so this bounds their stack use:
+     * without a limit a few hundred nested {@code "- "} on one line overflow a 1 MiB thread stack.
+     * <p>
+     * Default 100, which is markdown-it's default {@code maxNesting}. A value of 0 or less disables the limit.
+     */
+    final public static DataKey<Integer> BLOCK_NESTING_LIMIT = new DataKey<>("BLOCK_NESTING_LIMIT", 100);
+
     final public static DataKey<Boolean> BLOCK_QUOTE_PARSER = new DataKey<>("BLOCK_QUOTE_PARSER", true);
     final public static DataKey<Boolean> BLOCK_QUOTE_EXTEND_TO_BLANK_LINE = new DataKey<>("BLOCK_QUOTE_EXTEND_TO_BLANK_LINE", false);
     final public static DataKey<Boolean> BLOCK_QUOTE_IGNORE_BLANK_LINE = new DataKey<>("BLOCK_QUOTE_IGNORE_BLANK_LINE", false);

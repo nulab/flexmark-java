@@ -18,6 +18,7 @@ import com.vladsch.flexmark.util.sequence.BasedSequence;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +41,14 @@ public class DefinitionListItemBlockPreProcessor implements BlockPreProcessor {
             // we add all these to the previous DefinitionList or add a new one if there isn't one
             final DefinitionItem definitionItem = (DefinitionItem) block;
             final Node previous = block.getPreviousAnyNot(BlankLine.class);
+
+            if (!(previous instanceof Paragraph || previous instanceof DefinitionList)) {
+                // no term: the item started after a paragraph that turned out to hold only reference definitions, or
+                // as the first child of an empty item. Like a marker line with no paragraph before it, it is not a
+                // definition
+                convertToParagraph(state, definitionItem);
+                return;
+            }
 
             Node trailingBlankLines = new DefinitionList();
 
@@ -142,6 +151,64 @@ public class DefinitionListItemBlockPreProcessor implements BlockPreProcessor {
                 previousList.setCharsFromContent();
             }
         }
+    }
+
+    /**
+     * Replace a definition item that has no term with a paragraph that starts at its marker, keeping its content.
+     * <p>
+     * When the item's first child is a paragraph on the marker line, or on the line after it, the marker joins that
+     * paragraph, as it would if the marker line were a paragraph line. Otherwise the marker line, up to the first
+     * child, becomes a paragraph of its own and the item's children follow it.
+     */
+    private static void convertToParagraph(ParserState state, DefinitionItem definitionItem) {
+        BasedSequence marker = definitionItem.getOpeningMarker();
+        BasedSequence base = marker.getBaseSequence();
+        int markerStart = marker.getStartOffset();
+        int markerLineEol = base.endOfLineAnyEOL(markerStart);
+        int markerLineEnd = markerLineEol + base.eolStartLength(markerLineEol);
+
+        Node firstChild = definitionItem.getFirstChild();
+        boolean firstOnMarkerLine = firstChild != null && firstChild.getStartOffset() <= markerLineEol;
+        boolean firstOnNextLine = firstChild != null && !firstOnMarkerLine && markerLineEnd < base.length()
+                && firstChild.getStartOffset() <= base.endOfLineAnyEOL(markerLineEnd);
+
+        if (firstChild instanceof Paragraph && (firstOnMarkerLine || firstOnNextLine)) {
+            Paragraph paragraph = (Paragraph) firstChild;
+            List<BasedSequence> lines = new ArrayList<>(paragraph.getContentLines());
+            int[] indents = paragraph.getLineIndents();
+
+            if (firstOnMarkerLine) {
+                lines.set(0, base.subSequence(markerStart, lines.get(0).getEndOffset()));
+            } else {
+                lines.add(0, base.subSequence(markerStart, markerLineEnd));
+                int[] newIndents = new int[indents.length + 1];
+                System.arraycopy(indents, 0, newIndents, 1, indents.length);
+                indents = newIndents;
+            }
+
+            paragraph.setContent(lines);
+            paragraph.setLineIndents(indents);
+        } else {
+            int markerTextEnd = firstOnMarkerLine ? Math.max(marker.getEndOffset(), firstChild.getStartOffset()) : markerLineEnd;
+            ParagraphParser parser = new ParagraphParser();
+            BlockContent content = new BlockContent();
+            content.add(base.subSequence(markerStart, markerTextEnd), 0);
+            parser.getBlock().setContent(content);
+            parser.getBlock().setCharsFromContent();
+
+            definitionItem.insertBefore(parser.getBlock());
+            // registers the block too; a blockAdded() call would drop its parser, so its inlines would not be parsed
+            state.blockParserAdded(parser);
+        }
+
+        while (definitionItem.getFirstChild() != null) {
+            Node child = definitionItem.getFirstChild();
+            child.unlink();
+            definitionItem.insertBefore(child);
+        }
+
+        definitionItem.unlink();
+        state.blockRemoved(definitionItem);
     }
 
     public static class Factory implements BlockPreProcessorFactory {

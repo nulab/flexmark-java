@@ -29,6 +29,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.vladsch.flexmark.formatter.FormatterUtils.LIST_ITEM_SPACING;
 import static com.vladsch.flexmark.formatter.FormatterUtils.isLastOfItem;
@@ -312,7 +314,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     }
 
     private void render(Heading node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
         HeadingStyle headingPreference = formatterOptions.headingStyle;
         if (context.isTransformingText() || headingPreference.isNoChange(node.isSetextHeading(), node.getLevel())) {
             if (node.isAtxHeading()) {
@@ -407,7 +409,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             }
         }
 
-        markdown.tailBlankLine();
+        FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
     }
 
     private void render(BlockQuote node, NodeFormatterContext context, MarkdownWriter markdown) {
@@ -415,17 +417,17 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     }
 
     private void render(ThematicBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
         if (formatterOptions.thematicBreak != null) {
             markdown.append(formatterOptions.thematicBreak);
         } else {
             markdown.append(node.getChars());
         }
-        markdown.tailBlankLine();
+        FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
     }
 
     private void render(FencedCodeBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine();
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
 
         CharSequence openingMarker = node.getOpeningMarker();
         CharSequence closingMarker = node.getClosingMarker();
@@ -647,6 +649,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     private void render(SoftLineBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (formatterOptions.keepSoftLineBreaks || formatterOptions.rightMargin > 0) {
             markdown.append(node.getChars());
+            indentContinuationLineBlockStart(node, context, markdown);
         } else if (!markdown.isPendingSpace()) {
             // need to add a space
             markdown.append(' ');
@@ -655,15 +658,90 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
     private void render(HardLineBreak node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (formatterOptions.keepHardLineBreaks) {
-            if (context.getRenderPurpose() == FORMAT) {
-                markdown.append(node.getChars());
-            } else {
-                markdown.append(node.getChars());
-            }
+            markdown.append(node.getChars());
+            indentContinuationLineBlockStart(node, context, markdown);
         } else if (!markdown.isPendingSpace()) {
             // need to add a space
             markdown.append(' ');
         }
+    }
+
+    // the start of a block, or a setext heading underline, when it is the first non-blank text of a paragraph continuation line
+    private static final Pattern CONTINUATION_BLOCK_START = Pattern.compile("^(?:"
+            + "(?:=+|-+)[ \\t]*$" // setext heading underline
+            + "|[-+*][ \\t]+\\S" // bullet list item, which is not empty
+            + "|0{0,8}1[.)][ \\t]+\\S" // ordered list item, which starts with 1 and is not empty
+            + "|#{1,6}(?:[ \\t]|$)" // ATX heading
+            + "|>" // block quote
+            + "|`{3,}|~{3,}" // fenced code
+            + "|<(?:script|pre|style|textarea)(?:\\s|>|$)|<!--|<[?]|<![A-Za-z]|<!\\[CDATA\\[" // HTML block types 1 to 5
+            + ")", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A paragraph continuation line is written at the indent of its container, while in the source it could be a lazy
+     * continuation line or be indented by 4 or more columns. If its text would then start a block or underline a setext
+     * heading, indent it by 4 columns, so it stays a continuation line.
+     */
+    private void indentContinuationLineBlockStart(Node node, NodeFormatterContext context, MarkdownWriter markdown) {
+        if (context.getRenderPurpose() != FORMAT || formatterOptions.rightMargin > 0) return;
+
+        BasedSequence text = continuationLineText(node);
+        if (text != null && (CONTINUATION_BLOCK_START.matcher(text).find() || isThematicBreak(text) || isHtmlBlockTagStart(text, context))) {
+            markdown.pushOptions().preserveSpaces().append("    ").popOptions();
+        }
+    }
+
+    // source text of the line after a line break, without its container prefixes and indent
+    private static @Nullable BasedSequence continuationLineText(Node node) {
+        Node block = node.getParent();
+        while (block != null && !(block instanceof Block)) block = block.getParent();
+
+        if (block instanceof ContentNode) {
+            // first content line starting after the line break, the lines are in source order
+            List<BasedSequence> lines = ((ContentNode) block).getContentLines();
+            int lo = 0;
+            int hi = lines.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (lines.get(mid).getStartOffset() < node.getEndOffset()) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo < lines.size()) return lines.get(lo).trim();
+        }
+
+        // a block without content lines, such as a setext heading
+        Node next = node.getNext();
+        if (next == null) return null;
+        BasedSequence base = next.getChars().getBaseSequence();
+        int start = next.getStartOffset();
+        return base.subSequence(start, base.endOfLine(start)).trim();
+    }
+
+    // checked without a regex, which would recurse once per marker
+    private static boolean isThematicBreak(BasedSequence text) {
+        char marker = text.safeCharAt(0);
+        if (marker != '*' && marker != '-' && marker != '_') return false;
+
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == marker) count++;
+            else if (c != ' ' && c != '\t') return false;
+        }
+        return count >= 3;
+    }
+
+    private static final Pattern HTML_TAG_NAME = Pattern.compile("^</?([A-Za-z][A-Za-z0-9-]*)(?:\\s|/?>|$)");
+
+    // HTML block type 6
+    private static boolean isHtmlBlockTagStart(BasedSequence text, NodeFormatterContext context) {
+        Matcher matcher = HTML_TAG_NAME.matcher(text);
+        if (!matcher.find()) return false;
+        String tag = matcher.group(1);
+        for (String blockTag : Parser.HTML_BLOCK_TAGS.get(context.getOptions())) {
+            if (blockTag.equalsIgnoreCase(tag)) return true;
+        }
+        return false;
     }
 
     static final TranslationPlaceholderGenerator htmlEntityPlaceholderGenerator = index -> String.format(Locale.US, "&#%d;", index);
@@ -712,11 +790,47 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             // inner blocks handle rendering
             context.renderChildren(node);
         } else {
-            markdown.blankLine();
+            FormatterUtils.blankLineBeforeBlock(node, context, markdown);
             // FIX: this really needs to be parsed, but it is not done in the parser
             render((HtmlBlockBase) node, context, markdown);
-            markdown.tailBlankLine();
+            if (context.getRenderPurpose() != FORMAT || !isUnterminatedHtmlBlock(node, context)) {
+                // an unterminated block would take a blank line after it as content
+                FormatterUtils.tailBlankLineAfterBlock(node, context, markdown);
+            }
         }
+    }
+
+    // CommonMark HTML block types 1, 3, 4 and 5 (as in HtmlBlockParser): start condition and end condition.
+    // Type 2, comments, are HtmlCommentBlock nodes. Types 6 and 7 end at a blank line.
+    private static final Pattern[][] HTML_BLOCK_END_CONDITIONS = {
+            { Pattern.compile("^<(?:script|pre|style)(?:\\s|>|$)", Pattern.CASE_INSENSITIVE), Pattern.compile("</(?:script|pre|style)>", Pattern.CASE_INSENSITIVE) },
+            { Pattern.compile("^<[?]"), Pattern.compile("\\?>") },
+            { Pattern.compile("^<![A-Z]"), Pattern.compile(">") },
+            { Pattern.compile("^<!\\[CDATA\\["), Pattern.compile("\\]\\]>") },
+    };
+
+    /**
+     * An HTML block whose end condition was not met runs to the end of its container.
+     *
+     * @return true if node is such a block
+     */
+    private static boolean isUnterminatedHtmlBlock(HtmlBlock node, NodeFormatterContext context) {
+        if (Parser.HTML_BLOCK_DEEP_PARSER.get(context.getOptions())) return false;
+
+        List<BasedSequence> lines = node.getContentLines();
+        if (lines.isEmpty()) return false;
+
+        BasedSequence firstLine = lines.get(0).trimStart();
+        for (Pattern[] condition : HTML_BLOCK_END_CONDITIONS) {
+            if (condition[0].matcher(firstLine).find()) {
+                // the parser ends the block at the first line with the end condition, the opening line included
+                for (BasedSequence line : lines) {
+                    if (condition[1].matcher(line).find()) return false;
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private void render(HtmlCommentBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
@@ -783,7 +897,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                 } else {
                     markdown.append(node.getChars());
                 }
-                markdown.line().closePreFormatted();
+                markdown.closePreFormatted().line();
         }
     }
 
@@ -927,7 +1041,6 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                 ResolvedLink resolvedLink = context.resolveLink(LinkType.LINK, node.getUrl(), false);
                 markdown.appendNonTranslating(resolvedLink.getPageRef());
             } else {
-                markdown.append(node.getUrlOpeningMarker());
                 markdown.appendNonTranslating(node.getPageRef());
             }
 
@@ -992,6 +1105,39 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
         }
     }
 
+    // The parser trims the whitespace inside the brackets from link text and reference labels, but it is part of the
+    // source: "[ \\]](/u)" is not "[\\]](/u)" and "[a][- ]" is not "[a][-]". Write it back, as is.
+    // In link text, whitespace with a line break is left out: the line break is written by the soft line break nodes of
+    // the text. A reference label is written from its source text, which has no such nodes, so withEol keeps it.
+    private static void appendWhiteSpaceBefore(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing, boolean withEol) {
+        if (opening.isNull() || closing.isNull()) return;
+        if (text.isNull() || text.isEmpty()) {
+            // all whitespace between the markers, written once
+            appendSpacesBetween(markdown, opening, closing, withEol);
+        } else {
+            appendSpacesBetween(markdown, opening, text, withEol);
+        }
+    }
+
+    private static void appendWhiteSpaceAfter(MarkdownWriter markdown, BasedSequence opening, BasedSequence text, BasedSequence closing, boolean withEol) {
+        if (opening.isNull() || closing.isNull()) return;
+        if (!(text.isNull() || text.isEmpty())) {
+            appendSpacesBetween(markdown, text, closing, withEol);
+        }
+    }
+
+    private static void appendSpacesBetween(MarkdownWriter markdown, BasedSequence prev, BasedSequence next, boolean withEol) {
+        if (prev.getEndOffset() >= next.getStartOffset()) return;
+        BasedSequence gap = prev.baseSubSequence(prev.getEndOffset(), next.getStartOffset());
+        if (gap.indexOfAny(CharPredicate.ANY_EOL) == -1) {
+            FormatterUtils.appendWhiteSpaceBetween(markdown, prev, next, true, false, false);
+        } else if (withEol) {
+            // the source text after the line break holds the container prefix and the indent, which is not part of
+            // the label: the writer adds the prefix, so write the line break only
+            markdown.append('\n');
+        }
+    }
+
     private void render(Link node, NodeFormatterContext context, MarkdownWriter markdown) {
         if (!context.isTransformingText() && formatterOptions.rightMargin > 0 && formatterOptions.keepExplicitLinksAtStart) {
             markdown.append(SequenceUtils.LS);
@@ -1001,6 +1147,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
 
         if (!formatterOptions.optimizedInlineRendering || context.isTransformingText()) {
             markdown.append(node.getTextOpeningMarker());
+            appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
             if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                 if (formatterOptions.rightMargin > 0) {
                     // no wrapping of link text
@@ -1011,6 +1158,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             } else {
                 markdown.appendTranslating(node.getText());
             }
+            appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
             markdown.append(node.getTextClosingMarker());
 
             markdown.append(node.getLinkOpeningMarker());
@@ -1065,18 +1213,24 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     appendReference(node.getText(), context, markdown);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
@@ -1093,7 +1247,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     context.renderChildren(node);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
@@ -1111,24 +1267,28 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
             if (context.isTransformingText() || formatterOptions.rightMargin == 0) {
                 if (node.isReferenceTextCombined()) {
                     markdown.append(node.getReferenceOpeningMarker());
-                    FormatterUtils.appendWhiteSpaceBetween(markdown, node.getReferenceOpeningMarker(), node.getReference(), true, false, false);
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     appendReference(node.getReference(), context, markdown);
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
 
                     markdown.append(node.getTextOpeningMarker());
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     if (!context.isTransformingText() || node.getFirstChildAny(HtmlInline.class) != null) {
                         context.renderChildren(node);
                     } else {
                         appendReference(node.getText(), context, markdown);
                     }
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());
-                    FormatterUtils.appendWhiteSpaceBetween(markdown, node.getReferenceOpeningMarker(), node.getReference(), true, false, false);
+                    appendWhiteSpaceBefore(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.appendTranslating(node.getReference());
+                    appendWhiteSpaceAfter(markdown, node.getReferenceOpeningMarker(), node.getReference(), node.getReferenceClosingMarker(), true);
                     markdown.append(node.getReferenceClosingMarker());
                 }
             } else {
@@ -1145,7 +1305,9 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
                     markdown.append(node.getTextClosingMarker());
                 } else {
                     markdown.append(node.getTextOpeningMarker());
+                    appendWhiteSpaceBefore(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     context.renderChildren(node);
+                    appendWhiteSpaceAfter(markdown, node.getTextOpeningMarker(), node.getText(), node.getTextClosingMarker(), false);
                     markdown.append(node.getTextClosingMarker());
 
                     markdown.append(node.getReferenceOpeningMarker());

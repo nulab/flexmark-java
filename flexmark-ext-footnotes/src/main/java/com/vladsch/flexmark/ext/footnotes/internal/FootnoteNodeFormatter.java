@@ -40,7 +40,8 @@ public class FootnoteNodeFormatter extends NodeRepositoryFormatter<FootnoteRepos
 
     @Override
     public void renderReferenceBlock(FootnoteBlock node, NodeFormatterContext context, MarkdownWriter markdown) {
-        markdown.blankLine().append("[^");
+        FormatterUtils.blankLineBeforeBlock(node, context, markdown);
+        markdown.append("[^");
         markdown.append(transformReferenceId(node.getText().toString(), context));
         markdown.append("]: ");
         markdown.pushPrefix().addPrefix("    ");

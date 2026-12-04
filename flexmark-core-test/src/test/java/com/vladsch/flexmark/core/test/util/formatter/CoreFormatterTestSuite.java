@@ -13,6 +13,7 @@ import org.junit.runners.Suite;
         BlockQuoteLastChildPrefixFormatterTest.class,
         SetextHeadingInBlockQuoteFormatterTest.class,
         HtmlCommentBlockFormatterTest.class,
+        FormatterKeepsDocumentTest.class,
 })
 public class CoreFormatterTestSuite {
 }

@@ -627,11 +627,11 @@ public class CoreNodeRenderer implements NodeRenderer {
             }
 
             html.attr("src", url);
-            html.attr("alt", altText);
+            html.attr("alt", Escaping.normalizeEOL(altText));
 
             // we have a title part, use that
             if (node.getTitle().isNotNull()) {
-                resolvedLink = resolvedLink.withTitle(node.getTitle().unescape());
+                resolvedLink = resolvedLink.withTitle(Escaping.normalizeEOL(node.getTitle().unescape()));
             }
 
             html.attr(resolvedLink.getNonNullAttributes());
@@ -649,7 +649,7 @@ public class CoreNodeRenderer implements NodeRenderer {
 
             // we have a title part, use that
             if (node.getTitle().isNotNull()) {
-                resolvedLink = resolvedLink.withTitle(node.getTitle().unescape());
+                resolvedLink = resolvedLink.withTitle(Escaping.normalizeEOL(node.getTitle().unescape()));
             }
 
             html.attr(resolvedLink.getNonNullAttributes());
@@ -698,7 +698,7 @@ public class CoreNodeRenderer implements NodeRenderer {
 
             resolvedLink = context.resolveLink(LinkType.IMAGE, url, null, null);
             if (reference.getTitle().isNotNull()) {
-                resolvedLink = resolvedLink.withTitle(reference.getTitle().unescape());
+                resolvedLink = resolvedLink.withTitle(Escaping.normalizeEOL(reference.getTitle().unescape()));
             }
         } else {
             // see if have reference resolver and this is resolved
@@ -711,14 +711,15 @@ public class CoreNodeRenderer implements NodeRenderer {
 
         if (resolvedLink == null) {
             // empty ref, we treat it as text
-            html.text(node.getChars().unescape());
+            html.text(Escaping.normalizeEOL(node.getChars().unescape()));
         } else {
             if (!(context.isDoNotRenderLinks() || isSuppressed)) {
-                String altText = new TextCollectingVisitor().collectAndGetText(node);
+                // the image is rendered, even when a link resolver resolved an undefined reference, so its own brackets are not alt text
+                String altText = new TextCollectingVisitor().collectAndGetChildrenText(node, 0);
                 Attributes attributes = resolvedLink.getNonNullAttributes();
 
                 html.attr("src", resolvedLink.getUrl());
-                html.attr("alt", altText);
+                html.attr("alt", Escaping.normalizeEOL(altText));
 
                 // need to take attributes for reference definition, then overlay them with ours
                 if (reference != null) {
@@ -749,7 +750,7 @@ public class CoreNodeRenderer implements NodeRenderer {
 
             resolvedLink = context.resolveLink(LinkType.LINK, url, null, null);
             if (reference.getTitle().isNotNull()) {
-                resolvedLink = resolvedLink.withTitle(reference.getTitle().unescape());
+                resolvedLink = resolvedLink.withTitle(Escaping.normalizeEOL(reference.getTitle().unescape()));
             }
         } else {
             // see if have reference resolver and this is resolved
@@ -764,11 +765,11 @@ public class CoreNodeRenderer implements NodeRenderer {
             // empty ref, we treat it as text
             assert !node.isDefined();
             if (!node.hasChildren()) {
-                html.text(node.getChars().unescape());
+                html.text(Escaping.normalizeEOL(node.getChars().unescape()));
             } else {
-                html.text(node.getChars().prefixOf(node.getChildChars()).unescape());
+                html.text(Escaping.normalizeEOL(node.getChars().prefixOf(node.getChildChars()).unescape()));
                 renderChildrenSourceLineWrapped(node, node.getText(), context, html);
-                html.text(node.getChars().suffixOf(node.getChildChars()).unescape());
+                html.text(Escaping.normalizeEOL(node.getChars().suffixOf(node.getChildChars()).unescape()));
             }
         } else {
             if (context.isDoNotRenderLinks() || isSuppressed) {
