@@ -3,6 +3,7 @@ package com.vladsch.flexmark.core.test.util.formatter;
 import com.vladsch.flexmark.formatter.Formatter;
 import com.vladsch.flexmark.html.HtmlRenderer;
 import com.vladsch.flexmark.parser.Parser;
+import com.vladsch.flexmark.test.util.Strings;
 import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.MutableDataSet;
 import org.junit.Test;
@@ -120,6 +121,44 @@ public class FormatterKeepsDocumentTest {
         assertFormatted("a\\\n    - b", "a\\\n    - b\n");
         assertFormatted("*a\n    - b*", "*a\n    - b*\n");
         assertFormatted("Foo\n    - b\n===", "Foo\n    - b\n=======\n\n");
+    }
+
+    @Test
+    public void indentedContinuationLineWithZeroPaddedOrderedItemDoesNotStartBlock() {
+        assertFormatted("a\n    01. b", "a\n    01. b\n");
+        assertFormatted("a\n    000000001) b", "a\n    000000001) b\n");
+        assertFormatted("a\n    0000000001. b", "a\n0000000001. b\n");
+        assertFormatted("a\n    02. b", "a\n02. b\n");
+    }
+
+    @Test
+    public void indentedContinuationLineWithThematicBreak() {
+        assertFormatted("a\n    * * *", "a\n    * * *\n");
+        assertFormatted("a\n    _\t_ _", "a\n    _\t_ _\n");
+        assertFormatted("a\n    _ _ *", "a\n_ _ *\n");
+    }
+
+    @Test
+    public void longThematicBreakContinuationLineDoesNotOverflowStack() throws Throwable {
+        String markdown = "a\n    " + Strings.repeat("_ ", 10000);
+        Throwable[] failure = new Throwable[1];
+        // the stack of the thread that runs the tests can be larger than the default 1 MiB
+        Thread thread = new Thread(null, () -> {
+            try {
+                assertFormatted(markdown, "a\n    " + Strings.repeat("_ ", 9999) + "_\n");
+            } catch (Throwable e) {
+                failure[0] = e;
+            }
+        }, "format", 1024 * 1024);
+        thread.start();
+        thread.join();
+        if (failure[0] != null) throw failure[0];
+    }
+
+    @Test(timeout = 3000)
+    public void manyContinuationLinesFormatInLinearTime() {
+        String markdown = Strings.repeat("a\n", 100000);
+        assertEquals(markdown, FORMATTER.render(PARSER.parse(markdown)));
     }
 
     @Test

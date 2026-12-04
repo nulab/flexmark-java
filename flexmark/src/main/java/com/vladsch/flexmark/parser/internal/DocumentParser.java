@@ -699,13 +699,12 @@ public class DocumentParser implements ParserState {
 
     private BlockStartImpl findBlockStart(BlockParser blockParser) {
         MatchedBlockParser matchedBlockParser = new MatchedBlockParserImpl(blockParser);
-        int availableDepth = blockNestingLimit > 0 ? blockNestingLimit - containerDepth(blockParser) : Integer.MAX_VALUE;
         for (BlockParserFactory blockParserFactory : blockParserFactories) {
             if (blockParser.canInterruptBy(blockParserFactory)) {
                 BlockStart result = blockParserFactory.tryStart(this, matchedBlockParser);
                 if (result instanceof BlockStartImpl) {
                     BlockStartImpl blockStart = (BlockStartImpl) result;
-                    if (opensContainerDeeperThan(blockStart, availableDepth)) {
+                    if (blockNestingLimit > 0 && opensContainerDeeperThan(blockStart, blockNestingLimit - acceptingDepth(blockParser, blockStart))) {
                         // nesting limit reached: leave the text to the deepest allowed container
                         continue;
                     }
@@ -717,16 +716,18 @@ public class DocumentParser implements ParserState {
     }
 
     /**
-     * Depth of the container that will receive blocks started on the current line, counted as nodes below the document.
-     * A non-container parser such as a paragraph is closed when a new block starts, so the new block goes into its parent.
-     * Counting stops at the nesting limit, which is all the caller needs.
+     * Depth below the document of the parser that will receive the started blocks. Like addChild(), this is the
+     * matched parser or, when it cannot contain the first started block, its nearest active ancestor that can,
+     * since addChild() closes the parsers in between. The active parsers are the chain of open blocks from the document.
      */
-    private int containerDepth(BlockParser blockParser) {
-        Node node = blockParser.isContainer() ? blockParser.getBlock() : blockParser.getBlock().getParent();
-        int depth = 0;
-        while (node != null && !(node instanceof Document) && depth < blockNestingLimit) {
-            depth++;
-            node = node.getParent();
+    private int acceptingDepth(BlockParser blockParser, BlockStartImpl blockStart) {
+        BlockParser[] blockParsers = blockStart.getBlockParsers();
+        int depth = activeBlockParsers.lastIndexOf(blockParser);
+        if (depth < 0 || blockParsers.length == 0) return depth < 0 ? 0 : depth;
+
+        BlockParser first = blockParsers[0];
+        while (depth > 0 && !activeBlockParsers.get(depth).canContain(this, first, first.getBlock())) {
+            depth--;
         }
         return depth;
     }

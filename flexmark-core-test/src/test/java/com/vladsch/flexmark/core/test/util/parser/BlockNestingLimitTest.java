@@ -52,6 +52,23 @@ final public class BlockNestingLimitTest {
     }
 
     @Test
+    public void siblingListAtLimitIsNotRejected() {
+        // the new list closes the old one and goes into the document, so it is not nested in it
+        assertEquals("" +
+                        "<ul>\n<li>a</li>\n</ul>\n" +
+                        "<ul>\n<li>b</li>\n</ul>\n",
+                render("- a\n+ b", 2));
+        assertEquals("" +
+                        "<ol>\n<li>a</li>\n</ol>\n" +
+                        "<ul>\n<li>b</li>\n</ul>\n",
+                render("1. a\n- b", 2));
+        assertEquals("" +
+                        "<blockquote>\n<ul>\n<li>a</li>\n</ul>\n" +
+                        "<ul>\n<li>b</li>\n</ul>\n</blockquote>\n",
+                render("> - a\n> + b", 3));
+    }
+
+    @Test
     public void leafBlocksStartAtLimit() {
         assertEquals("" +
                         "<blockquote>\n<blockquote>\n" +

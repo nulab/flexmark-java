@@ -669,9 +669,8 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
     // the start of a block, or a setext heading underline, when it is the first non-blank text of a paragraph continuation line
     private static final Pattern CONTINUATION_BLOCK_START = Pattern.compile("^(?:"
             + "(?:=+|-+)[ \\t]*$" // setext heading underline
-            + "|(?:(?:\\*[ \\t]*){3,}|(?:-[ \\t]*){3,}|(?:_[ \\t]*){3,})$" // thematic break
             + "|[-+*][ \\t]+\\S" // bullet list item, which is not empty
-            + "|1[.)][ \\t]+\\S" // ordered list item, which starts with 1 and is not empty
+            + "|0{0,8}1[.)][ \\t]+\\S" // ordered list item, which starts with 1 and is not empty
             + "|#{1,6}(?:[ \\t]|$)" // ATX heading
             + "|>" // block quote
             + "|`{3,}|~{3,}" // fenced code
@@ -687,7 +686,7 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
         if (context.getRenderPurpose() != FORMAT || formatterOptions.rightMargin > 0) return;
 
         BasedSequence text = continuationLineText(node);
-        if (text != null && (CONTINUATION_BLOCK_START.matcher(text).find() || isHtmlBlockTagStart(text, context))) {
+        if (text != null && (CONTINUATION_BLOCK_START.matcher(text).find() || isThematicBreak(text) || isHtmlBlockTagStart(text, context))) {
             markdown.pushOptions().preserveSpaces().append("    ").popOptions();
         }
     }
@@ -698,11 +697,16 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
         while (block != null && !(block instanceof Block)) block = block.getParent();
 
         if (block instanceof ContentNode) {
-            for (BasedSequence line : ((ContentNode) block).getContentLines()) {
-                if (line.getStartOffset() >= node.getEndOffset()) {
-                    return line.trim();
-                }
+            // first content line starting after the line break, the lines are in source order
+            List<BasedSequence> lines = ((ContentNode) block).getContentLines();
+            int lo = 0;
+            int hi = lines.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (lines.get(mid).getStartOffset() < node.getEndOffset()) lo = mid + 1;
+                else hi = mid;
             }
+            if (lo < lines.size()) return lines.get(lo).trim();
         }
 
         // a block without content lines, such as a setext heading
@@ -711,6 +715,20 @@ public class CoreNodeFormatter extends NodeRepositoryFormatter<ReferenceReposito
         BasedSequence base = next.getChars().getBaseSequence();
         int start = next.getStartOffset();
         return base.subSequence(start, base.endOfLine(start)).trim();
+    }
+
+    // checked without a regex, which would recurse once per marker
+    private static boolean isThematicBreak(BasedSequence text) {
+        char marker = text.safeCharAt(0);
+        if (marker != '*' && marker != '-' && marker != '_') return false;
+
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == marker) count++;
+            else if (c != ' ' && c != '\t') return false;
+        }
+        return count >= 3;
     }
 
     private static final Pattern HTML_TAG_NAME = Pattern.compile("^</?([A-Za-z][A-Za-z0-9-]*)(?:\\s|/?>|$)");
