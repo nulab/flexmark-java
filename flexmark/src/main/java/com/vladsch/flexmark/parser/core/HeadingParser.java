@@ -2,7 +2,6 @@ package com.vladsch.flexmark.parser.core;
 
 import com.vladsch.flexmark.ast.Heading;
 import com.vladsch.flexmark.ast.ListItem;
-import com.vladsch.flexmark.ast.util.Parsing;
 import com.vladsch.flexmark.parser.InlineParser;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.parser.block.*;
@@ -19,24 +18,37 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class HeadingParser extends AbstractBlockParser {
 
-    static class HeadingParsing extends Parsing {
+    /**
+     * Heading patterns for the given options.
+     * <p>
+     * The patterns only depend on a few options and are immutable, so they are compiled once and shared
+     * by all parsers and threads instead of being compiled for every parsed document.
+     */
+    static class HeadingParsing {
+        final private static Pattern ATX_HEADING_NO_ATX_SPACE = Pattern.compile("^#{1,6}(?:[ \t]*|$)");
+        final private static Pattern ATX_HEADING_NO_EMPTY_HEADING_WITHOUT_SPACE = Pattern.compile("^#{1,6}(?:[ \t]*(?=[^ \t#])|[ \t]+$)");
+        final private static Pattern ATX_HEADING_DEFAULT = Pattern.compile("^#{1,6}(?:[ \t]+|$)");
+        final private static Pattern ATX_TRAILING_NO_ATX_SPACE = Pattern.compile("[ \t]*#+[ \t]*$");
+        final private static Pattern ATX_TRAILING_DEFAULT = Pattern.compile("(^| |\t)[ \t]*#+[ \t]*$");
+        final private static Pattern SETEXT_HEADING_DEFAULT = Pattern.compile("^(?:=+|-+)[ \t]*$");
+        final private static ConcurrentHashMap<Integer, Pattern> SETEXT_HEADING_MIN_LENGTH = new ConcurrentHashMap<>();
+
         final private Pattern ATX_HEADING;
         final private Pattern ATX_TRAILING;
         final private Pattern SETEXT_HEADING;
 
         public HeadingParsing(DataHolder options) {
-            super(options);
-
-            ATX_HEADING = Parser.HEADING_NO_ATX_SPACE.get(options) ? Pattern.compile("^#{1,6}(?:[ \t]*|$)") : Parser.HEADING_NO_EMPTY_HEADING_WITHOUT_SPACE.get(options) ? Pattern.compile("^#{1,6}(?:[ \t]*(?=[^ \t#])|[ \t]+$)") : Pattern.compile("^#{1,6}(?:[ \t]+|$)");
-            ATX_TRAILING = Parser.HEADING_NO_ATX_SPACE.get(options) ? Pattern.compile("[ \t]*#+[ \t]*$") : Pattern.compile("(^| |\t)[ \t]*#+[ \t]*$");
+            ATX_HEADING = Parser.HEADING_NO_ATX_SPACE.get(options) ? ATX_HEADING_NO_ATX_SPACE : Parser.HEADING_NO_EMPTY_HEADING_WITHOUT_SPACE.get(options) ? ATX_HEADING_NO_EMPTY_HEADING_WITHOUT_SPACE : ATX_HEADING_DEFAULT;
+            ATX_TRAILING = Parser.HEADING_NO_ATX_SPACE.get(options) ? ATX_TRAILING_NO_ATX_SPACE : ATX_TRAILING_DEFAULT;
 
             int minLength = Parser.HEADING_SETEXT_MARKER_LENGTH.get(options);
-            SETEXT_HEADING = minLength <= 1 ? Pattern.compile("^(?:=+|-+)[ \t]*$") : Pattern.compile("^(?:={" + minLength + ",}|-{" + minLength + ",})[ \t]*$");
+            SETEXT_HEADING = minLength <= 1 ? SETEXT_HEADING_DEFAULT : SETEXT_HEADING_MIN_LENGTH.computeIfAbsent(minLength, length -> Pattern.compile("^(?:={" + length + ",}|-{" + length + ",})[ \t]*$"));
         }
     }
 
