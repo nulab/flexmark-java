@@ -315,6 +315,10 @@ public class LineAppendableImpl implements LineAppendable {
     }
 
     private LineInfo getLineRange(int start, int end, CharSequence prefix) {
+        return getLineRange(start, end, prefix, false);
+    }
+
+    private LineInfo getLineRange(int start, int end, CharSequence prefix, boolean builderRetired) {
         assert start <= end;
 
         CharSequence sequence = appendable.toSequence();
@@ -335,9 +339,10 @@ public class LineAppendableImpl implements LineAppendable {
         CharSequence text;
         CharSequence line;
 
-        if (!nullText && start == 0 && prefix.length() == 0 && sequence instanceof String
+        if (builderRetired && !nullText && start == 0 && prefix.length() == 0 && appendable instanceof StringSequenceBuilder
                 && textEnd + eol.length() == sequence.length() && SequenceUtils.endsWith(sequence, eol)) {
-            // line is the accumulated text as is, no need to copy it
+            // line is the accumulated text as is, no need to copy it into a new builder,
+            // the accumulating builder is replaced by a new one in resetBuilder() and not modified after this
             text = null;
             line = sequence;
         } else {
@@ -365,7 +370,7 @@ public class LineAppendableImpl implements LineAppendable {
     }
 
     private void addLineRange(int start, int end, CharSequence prefix) {
-        lines.add(getLineRange(start, end, prefix));
+        lines.add(getLineRange(start, end, prefix, true));
         resetBuilder();
     }
 
