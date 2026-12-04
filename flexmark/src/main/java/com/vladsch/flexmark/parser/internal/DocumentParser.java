@@ -704,7 +704,7 @@ public class DocumentParser implements ParserState {
                 BlockStart result = blockParserFactory.tryStart(this, matchedBlockParser);
                 if (result instanceof BlockStartImpl) {
                     BlockStartImpl blockStart = (BlockStartImpl) result;
-                    if (blockNestingLimit > 0 && opensContainerDeeperThan(blockStart, blockNestingLimit - acceptingDepth(blockParser, blockStart))) {
+                    if (blockNestingLimit > 0 && isBeyondNestingLimit(blockParser, blockStart)) {
                         // nesting limit reached: leave the text to the deepest allowed container
                         continue;
                     }
@@ -715,21 +715,21 @@ public class DocumentParser implements ParserState {
         return null;
     }
 
-    /**
-     * Depth below the document of the parser that will receive the started blocks. Like addChild(), this is the
-     * matched parser or, when it cannot contain the first started block, its nearest active ancestor that can,
-     * since addChild() closes the parsers in between. The active parsers are the chain of open blocks from the document.
-     */
-    private int acceptingDepth(BlockParser blockParser, BlockStartImpl blockStart) {
-        BlockParser[] blockParsers = blockStart.getBlockParsers();
+    private boolean isBeyondNestingLimit(BlockParser blockParser, BlockStartImpl blockStart) {
+        // the active parsers are the chain of open blocks from the document, a non-container such as a paragraph
+        // is closed when a block starts, so the blocks go at least into its parent
         int depth = activeBlockParsers.lastIndexOf(blockParser);
-        if (depth < 0 || blockParsers.length == 0) return depth < 0 ? 0 : depth;
+        if (depth > 0 && !blockParser.isContainer()) depth--;
+        if (depth < 0 || !opensContainerDeeperThan(blockStart, blockNestingLimit - depth)) return false;
 
-        BlockParser first = blockParsers[0];
+        // addChild() closes the matched parsers that cannot contain the first started block, as a sibling list
+        // closes the list before it, so the blocks go into the nearest active ancestor that can contain it.
+        // canContain() is only asked here, at the limit, since some parsers update their state in it.
+        BlockParser first = blockStart.getBlockParsers()[0];
         while (depth > 0 && !activeBlockParsers.get(depth).canContain(this, first, first.getBlock())) {
             depth--;
         }
-        return depth;
+        return opensContainerDeeperThan(blockStart, blockNestingLimit - depth);
     }
 
     private static boolean opensContainerDeeperThan(BlockStartImpl blockStart, int availableDepth) {
