@@ -20,6 +20,7 @@ import com.vladsch.flexmark.util.misc.CharPredicate;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 import com.vladsch.flexmark.util.sequence.Escaping;
 import com.vladsch.flexmark.util.sequence.SegmentedSequence;
+import com.vladsch.flexmark.util.sequence.SubSequence;
 import com.vladsch.flexmark.util.sequence.SequenceUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -248,6 +249,24 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
      */
     @Override
     public int preProcessBlock(Paragraph block, ParserState state) {
+        // fast path: a reference definition can only start with '[' after at most 3 leading spaces on the first line,
+        // so there is no need to build the content chars of a paragraph which does not start with one
+        List<BasedSequence> contentLines = block.getContentLines();
+        if (!contentLines.isEmpty()) {
+            BasedSequence firstLine = contentLines.get(0);
+            if (firstLine instanceof SubSequence) {
+                int firstLength = firstLine.length();
+                int firstLeadingSpaces = 0;
+                char c = 0;
+                while (firstLeadingSpaces < firstLength && ((c = firstLine.charAt(firstLeadingSpaces)) == ' ' || c == '\t')) firstLeadingSpaces++;
+                if (firstLeadingSpaces < firstLength && (firstLeadingSpaces > 3 || c != '[')) {
+                    int result = firstLine.getStartOffset() - block.getStartOffset();
+                    assert result == block.getContentChars().getStartOffset() - block.getStartOffset();
+                    return result;
+                }
+            }
+        }
+
         // the content lines leave out the prefixes of continuation lines, like the block quote markers, which the
         // block's chars still hold
         BasedSequence contentChars = block.getContentChars();
