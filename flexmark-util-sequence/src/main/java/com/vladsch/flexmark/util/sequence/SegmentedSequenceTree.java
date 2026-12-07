@@ -19,7 +19,8 @@ final public class SegmentedSequenceTree extends SegmentedSequence {
     final private int startIndex;               // start index of this sub-sequence in the segment tree, 0 for original
     final private int startPos;                 // start position for segments of this sequence in the tree
     final private int endPos;                   // end position for segments of this sequence in the tree
-    final private ThreadLocal<Cache> cache = new ThreadLocal<>();
+    // last accessed segment, Cache is immutable so a race between threads can only replace one valid cache by another
+    private @Nullable Cache cache;
 
     private static class Cache {
         final @NotNull Segment segment;
@@ -59,21 +60,21 @@ final public class SegmentedSequenceTree extends SegmentedSequence {
 
     @NotNull
     private Cache getCache(int index) {
-        Cache cache = this.cache.get();
+        Cache cache = this.cache;
 
         if (cache == null || cache.segment.notInSegment(index + startIndex)) {
             Segment segment = segmentTree.findSegment(index + startIndex, startPos, endPos, baseSeq, cache == null ? null : cache.segment);
             assert segment != null;
 
             cache = new Cache(segment, segment.getCharSequence(), startIndex);
-            this.cache.set(cache);
+            this.cache = cache;
         }
         return cache;
     }
 
     @Nullable
     private Segment getCachedSegment() {
-        Cache cache = this.cache.get();
+        Cache cache = this.cache;
         return cache == null ? null : cache.segment;
     }
 
