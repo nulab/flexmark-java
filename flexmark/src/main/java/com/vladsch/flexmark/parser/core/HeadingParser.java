@@ -166,7 +166,13 @@ public class HeadingParser extends AbstractBlockParser {
 
             BasedSequence line = state.getLine();
             int nextNonSpace = state.getNextNonSpaceIndex();
-            BasedSequence paragraph = matchedBlockParser.getParagraphContent();
+
+            // ATX heading patterns start with '#' and setext heading patterns with '=' or '-'
+            char firstChar = nextNonSpace < line.length() ? line.charAt(nextNonSpace) : '\0';
+            if (firstChar != '#' && firstChar != '=' && firstChar != '-') {
+                return BlockStart.none();
+            }
+
             Matcher matcher;
             BasedSequence trySequence = line.subSequence(nextNonSpace, line.length());
             matcher = myParsing.ATX_HEADING.matcher(trySequence);
@@ -202,6 +208,8 @@ public class HeadingParser extends AbstractBlockParser {
                         .atIndex(line.length());
             } else {
                 if ((matcher = myParsing.SETEXT_HEADING.matcher(trySequence)).find()) {
+                    // only needed to know if the line follows a paragraph, so it is not built for every line
+                    BasedSequence paragraph = matchedBlockParser.getParagraphContent();
                     if (paragraph != null) {
                         // setext heading line
                         int level = matcher.group(0).charAt(0) == '=' ? 1 : 2;
