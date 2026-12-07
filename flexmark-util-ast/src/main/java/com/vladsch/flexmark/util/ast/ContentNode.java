@@ -2,9 +2,7 @@ package com.vladsch.flexmark.util.ast;
 
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 import com.vladsch.flexmark.util.sequence.SegmentedSequence;
-import com.vladsch.flexmark.util.sequence.SubSequence;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -85,34 +83,8 @@ public abstract class ContentNode extends Node implements Content {
     public BasedSequence getContentChars() {
         if (lineSegments.isEmpty()) return BasedSequence.NULL;
 
-        BasedSequence contiguous = contiguousBaseSubSequence(lineSegments);
+        BasedSequence contiguous = SegmentedSequence.contiguousBaseSubSequence(lineSegments.get(0), lineSegments);
         return contiguous != null ? contiguous : SegmentedSequence.create(lineSegments.get(0), lineSegments);
-    }
-
-    /**
-     * Fast path for {@link SegmentedSequence#create(BasedSequence, Iterable)} when all lines are non-empty plain sub-sequences of
-     * the same base sequence and each line starts where the previous one ended. The segmented sequence would then consist of a
-     * single base range and be created as the same base sub-sequence.
-     *
-     * @param lines lines to combine
-     * @return base sub-sequence spanning all lines or null if lines are not contiguous plain sub-sequences
-     */
-    @Nullable
-    private static BasedSequence contiguousBaseSubSequence(@NotNull List<BasedSequence> lines) {
-        BasedSequence first = lines.get(0);
-        if (!(first instanceof SubSequence) || first.isEmpty()) return null;
-
-        BasedSequence baseSequence = first.getBaseSequence();
-        int endOffset = first.getEndOffset();
-        int iMax = lines.size();
-
-        for (int i = 1; i < iMax; i++) {
-            BasedSequence line = lines.get(i);
-            if (!(line instanceof SubSequence) || line.isEmpty() || line.getBaseSequence() != baseSequence || line.getStartOffset() != endOffset) return null;
-            endOffset = line.getEndOffset();
-        }
-
-        return baseSequence.subSequence(first.getStartOffset(), endOffset);
     }
 
     @NotNull

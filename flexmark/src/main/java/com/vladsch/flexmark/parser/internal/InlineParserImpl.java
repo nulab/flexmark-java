@@ -468,7 +468,8 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         node.setChars(input.subSequence(index, index + 1));
 
         if (currentText != null) {
-            BasedSequence prevText = SegmentedSequence.create(node.getChars(), currentText);
+            BasedSequence contiguous = SegmentedSequence.contiguousBaseSubSequence(node.getChars(), currentText);
+            BasedSequence prevText = contiguous != null ? contiguous : SegmentedSequence.create(node.getChars(), currentText);
             currentText = null;
 
             // see if need to trim some off the end

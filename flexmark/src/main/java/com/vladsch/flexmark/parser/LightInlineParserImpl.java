@@ -139,7 +139,8 @@ public class LightInlineParserImpl implements LightInlineParser {
     @Override
     public boolean flushTextNode() {
         if (currentText != null) {
-            block.appendChild(new Text(SegmentedSequence.create(input, currentText)));
+            BasedSequence contiguous = SegmentedSequence.contiguousBaseSubSequence(input, currentText);
+            block.appendChild(new Text(contiguous != null ? contiguous : SegmentedSequence.create(input, currentText)));
             currentText = null;
             return true;
         }
