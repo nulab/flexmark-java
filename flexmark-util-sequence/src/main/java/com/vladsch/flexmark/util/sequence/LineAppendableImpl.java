@@ -892,8 +892,10 @@ public class LineAppendableImpl implements LineAppendable {
 
         if (out instanceof StringBuilder && startLine == 0 && iMax > 0 && iMax <= lines.size()) {
             // reserve capacity for the output to avoid repeated growth of the builder, does not affect output
+            // prefixes are not output without withPrefixes, so their length is not reserved then
             LineInfo lastInfo = lines.get(iMax - 1);
-            ((StringBuilder) out).ensureCapacity(((StringBuilder) out).length() + lastInfo.sumLength);
+            int reserved = withPrefixes ? lastInfo.sumLength : lastInfo.sumLength - lastInfo.sumPrefixLength;
+            ((StringBuilder) out).ensureCapacity(((StringBuilder) out).length() + reserved);
         }
 
         for (int i = startLine; i < iMax; i++) {
