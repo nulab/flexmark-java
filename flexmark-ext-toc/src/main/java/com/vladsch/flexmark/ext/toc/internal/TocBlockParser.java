@@ -103,6 +103,10 @@ public class TocBlockParser extends AbstractBlockParser {
                 return BlockStart.none();
             }
             BasedSequence line = state.getLine();
+            // the TOC block pattern is matched against the whole line and starts with '['
+            if (line.length() == 0 || line.charAt(0) != '[') {
+                return none();
+            }
             int nextNonSpace = state.getNextNonSpaceIndex();
             BasedSequence trySequence = line.subSequence(nextNonSpace, line.length());
             Matcher matcher = myParsing.TOC_BLOCK_START.matcher(line);

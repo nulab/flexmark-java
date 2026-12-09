@@ -20,6 +20,7 @@ import com.vladsch.flexmark.util.misc.CharPredicate;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 import com.vladsch.flexmark.util.sequence.Escaping;
 import com.vladsch.flexmark.util.sequence.SegmentedSequence;
+import com.vladsch.flexmark.util.sequence.SubSequence;
 import com.vladsch.flexmark.util.sequence.SequenceUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -248,6 +249,24 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
      */
     @Override
     public int preProcessBlock(Paragraph block, ParserState state) {
+        // fast path: a reference definition can only start with '[' after at most 3 leading spaces on the first line,
+        // so there is no need to build the content chars of a paragraph which does not start with one
+        List<BasedSequence> contentLines = block.getContentLines();
+        if (!contentLines.isEmpty()) {
+            BasedSequence firstLine = contentLines.get(0);
+            if (firstLine instanceof SubSequence) {
+                int firstLength = firstLine.length();
+                int firstLeadingSpaces = 0;
+                char c = 0;
+                while (firstLeadingSpaces < firstLength && ((c = firstLine.charAt(firstLeadingSpaces)) == ' ' || c == '\t')) firstLeadingSpaces++;
+                if (firstLeadingSpaces < firstLength && (firstLeadingSpaces > 3 || c != '[')) {
+                    int result = firstLine.getStartOffset() - block.getStartOffset();
+                    assert result == block.getContentChars().getStartOffset() - block.getStartOffset();
+                    return result;
+                }
+            }
+        }
+
         // the content lines leave out the prefixes of continuation lines, like the block quote markers, which the
         // block's chars still hold
         BasedSequence contentChars = block.getContentChars();
@@ -468,7 +487,8 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         node.setChars(input.subSequence(index, index + 1));
 
         if (currentText != null) {
-            BasedSequence prevText = SegmentedSequence.create(node.getChars(), currentText);
+            BasedSequence contiguous = SegmentedSequence.contiguousBaseSubSequence(node.getChars(), currentText);
+            BasedSequence prevText = contiguous != null ? contiguous : SegmentedSequence.create(node.getChars(), currentText);
             currentText = null;
 
             // see if need to trim some off the end
@@ -1368,6 +1388,38 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         return super.clone();
     }
 
+    final private static int CC_COMPUTED = 0x01;
+    final private static int CC_WHITESPACE = 0x02;
+    final private static int CC_PUNCTUATION = 0x04;
+    final private static int CC_PUNCTUATION_OPEN = 0x08;
+    final private static int CC_PUNCTUATION_CLOSE = 0x10;
+
+    // classification of a single character by the patterns used in scanDelimiters, filled in on first use of each character,
+    // a race between threads can only store the same value
+    final private static byte[] DELIMITER_CHAR_CLASSES = new byte[Character.MAX_VALUE + 1];
+
+    /**
+     * Classify a character the same as matching the string of that single character with
+     * {@link Parsing#UNICODE_WHITESPACE_CHAR}, {@link Parsing#PUNCTUATION}, {@link Parsing#PUNCTUATION_OPEN} and
+     * {@link Parsing#PUNCTUATION_CLOSE}, which are the same constant patterns for all {@link Parsing} instances.
+     *
+     * @param c character
+     * @return CC_ flags for the character
+     */
+    private int delimiterCharClass(char c) {
+        int charClass = DELIMITER_CHAR_CLASSES[c];
+        if (charClass == 0) {
+            String s = String.valueOf(c);
+            charClass = CC_COMPUTED;
+            if (myParsing.UNICODE_WHITESPACE_CHAR.matcher(s).matches()) charClass |= CC_WHITESPACE;
+            if (myParsing.PUNCTUATION.matcher(s).matches()) charClass |= CC_PUNCTUATION;
+            if (myParsing.PUNCTUATION_OPEN.matcher(s).matches()) charClass |= CC_PUNCTUATION_OPEN;
+            if (myParsing.PUNCTUATION_CLOSE.matcher(s).matches()) charClass |= CC_PUNCTUATION_CLOSE;
+            DELIMITER_CHAR_CLASSES[c] = (byte) charClass;
+        }
+        return charClass;
+    }
+
     /**
      * Scan a sequence of characters with code delimiterChar, and return information about the number of delimiters
      * and whether they are positioned such that they can open and/or close emphasis or strong emphasis.
@@ -1390,30 +1442,34 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             return null;
         }
 
-        String before = startIndex == 0 ? SequenceUtils.EOL : String.valueOf(input.charAt(startIndex - 1));
+        char charBefore = startIndex == 0 ? SequenceUtils.EOL_CHAR : input.charAt(startIndex - 1);
+        String before = startIndex == 0 ? SequenceUtils.EOL : String.valueOf(charBefore);
 
         char charAfter = peek();
         String after = charAfter == SequenceUtils.NUL ? SequenceUtils.EOL : String.valueOf(charAfter);
+        if (charAfter == SequenceUtils.NUL) charAfter = SequenceUtils.EOL_CHAR;
+        int beforeClass = delimiterCharClass(charBefore);
+        int afterClass = delimiterCharClass(charAfter);
 
         // We could be more lazy here, in most cases we don't need to do every match case.
         boolean beforeIsPunctuation;
         boolean afterIsPunctuation;
         boolean leftFlanking;
         boolean rightFlanking;
-        boolean beforeIsWhitespace = myParsing.UNICODE_WHITESPACE_CHAR.matcher(before).matches();
-        boolean afterIsWhitespace = myParsing.UNICODE_WHITESPACE_CHAR.matcher(after).matches();
+        boolean beforeIsWhitespace = (beforeClass & CC_WHITESPACE) != 0;
+        boolean afterIsWhitespace = (afterClass & CC_WHITESPACE) != 0;
 
         if (options.inlineDelimiterDirectionalPunctuations) {
-            beforeIsPunctuation = myParsing.PUNCTUATION_OPEN.matcher(before).matches();
-            afterIsPunctuation = myParsing.PUNCTUATION_CLOSE.matcher(after).matches();
+            beforeIsPunctuation = (beforeClass & CC_PUNCTUATION_OPEN) != 0;
+            afterIsPunctuation = (afterClass & CC_PUNCTUATION_CLOSE) != 0;
 
             leftFlanking = !afterIsWhitespace &&
                     (!afterIsPunctuation || beforeIsWhitespace || beforeIsPunctuation);
             rightFlanking = !beforeIsWhitespace &&
                     (!beforeIsPunctuation || afterIsWhitespace || afterIsPunctuation);
         } else {
-            beforeIsPunctuation = myParsing.PUNCTUATION.matcher(before).matches();
-            afterIsPunctuation = myParsing.PUNCTUATION.matcher(after).matches();
+            beforeIsPunctuation = (beforeClass & CC_PUNCTUATION) != 0;
+            afterIsPunctuation = (afterClass & CC_PUNCTUATION) != 0;
 
             leftFlanking = !afterIsWhitespace &&
                     !(afterIsPunctuation && !beforeIsWhitespace && !beforeIsPunctuation);

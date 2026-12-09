@@ -22,8 +22,12 @@ public class ClassifyingNodeTracker implements NodeTracker {
     final private @NotNull HashMap<Integer, BitSet> nodeAncestryMap;
 
     public ClassifyingNodeTracker(@Nullable NodeTracker host, @NotNull Map<Class<? extends Node>, Set<Class<?>>> exclusionMap) {
+        this(host, exclusionMap, 0);
+    }
+
+    public ClassifyingNodeTracker(@Nullable NodeTracker host, @NotNull Map<Class<? extends Node>, Set<Class<?>>> exclusionMap, int capacity) {
         this.host = host;
-        nodeClassifier = new ClassificationBag<>(NodeClassifier.INSTANCE);
+        nodeClassifier = new ClassificationBag<>(capacity, NodeClassifier.INSTANCE);
         this.exclusionMap = new OrderedMap<>(exclusionMap.size());
         this.exclusionMap.putAll(exclusionMap);
 

@@ -64,6 +64,27 @@ public class PostProcessorManager {
         return document;
     }
 
+    // counted instead of estimated from the text length, which in a document of a few long blocks is many times the node count
+    // and would allocate large empty collections; twice the count keeps the node classification from resizing them
+    private static int classifierCapacity(Document document) {
+        int count = 1;
+        Node node = document.getFirstChild();
+        while (node != null) {
+            count++;
+            Node child = node.getFirstChild();
+            if (child != null) {
+                node = child;
+                continue;
+            }
+            while (node != null && node.getNext() == null) {
+                node = node.getParent();
+                if (node == document) node = null;
+            }
+            if (node != null) node = node.getNext();
+        }
+        return count * 2 + 2;
+    }
+
     public Document postProcess(Document document) {
         // first initialize node tracker if
         ClassifyingNodeTracker classifyingNodeTracker;
@@ -95,7 +116,7 @@ public class PostProcessorManager {
 
                     if (classifyingNodeTracker == null) {
                         // build the node type information by traversing the document tree
-                        classifyingNodeTracker = new NodeClassifierVisitor(stage.myNodeMap).classify(document);
+                        classifyingNodeTracker = new NodeClassifierVisitor(stage.myNodeMap, classifierCapacity(document)).classify(document);
                     }
 
                     Map<Class<?>, Set<Class<?>>> dependentNodeTypes = dependent.getNodeTypes();

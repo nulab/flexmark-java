@@ -294,6 +294,15 @@ public class ListBlockParser extends AbstractBlockParser {
         int markerColumn = state.getColumn() + state.getIndent();
         int markerIndent = state.getIndent();
 
+        // the list item marker pattern starts with one of the item prefix characters or an ASCII digit,
+        // the check is skipped for prefix characters which could change the meaning of the quoted pattern
+        if (markerIndex >= line.length()) return null;
+        char firstChar = line.charAt(markerIndex);
+        String itemPrefixChars = parsing.itemPrefixChars;
+        if (itemPrefixChars != null && !(firstChar >= '0' && firstChar <= '9') && itemPrefixChars.indexOf(firstChar) < 0 && itemPrefixChars.indexOf('\\') < 0) {
+            return null;
+        }
+
         BasedSequence rest = line.subSequence(markerIndex, line.length());
         Matcher matcher = parsing.LIST_ITEM_MARKER.matcher(rest);
         if (!matcher.find()) {
