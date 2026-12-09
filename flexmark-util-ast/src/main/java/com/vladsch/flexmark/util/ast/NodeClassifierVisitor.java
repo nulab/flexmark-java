@@ -20,7 +20,15 @@ public class NodeClassifierVisitor extends NodeVisitorBase implements NodeTracke
     final private ClassifyingNodeTracker classifyingNodeTracker;
 
     public NodeClassifierVisitor(Map<Class<? extends Node>, Set<Class<?>>> exclusionMap) {
-        classifyingNodeTracker = new ClassifyingNodeTracker(this, exclusionMap);
+        this(exclusionMap, 0);
+    }
+
+    /**
+     * @param exclusionMap exclusion map
+     * @param capacity     expected number of nodes, only used to size the node collections
+     */
+    public NodeClassifierVisitor(Map<Class<? extends Node>, Set<Class<?>>> exclusionMap, int capacity) {
+        classifyingNodeTracker = new ClassifyingNodeTracker(this, exclusionMap, capacity);
         this.exclusionMap = classifyingNodeTracker.getExclusionMap();
         nodeAncestryMap = classifyingNodeTracker.getNodeAncestryMap();
         exclusionSet = classifyingNodeTracker.getExclusionSet();

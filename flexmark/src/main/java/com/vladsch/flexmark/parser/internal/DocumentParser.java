@@ -120,7 +120,7 @@ public class DocumentParser implements ParserState {
     final private int blockNestingLimit;
     final private List<BasedSequence> lineSegments = new ArrayList<>();
     final private List<BlockParser> activeBlockParsers = new ArrayList<>();
-    final private ClassifyingBlockTracker blockTracker = new ClassifyingBlockTracker();
+    final private ClassifyingBlockTracker blockTracker;
 
     @Override
     public List<BasedSequence> getLineSegments() {
@@ -177,6 +177,23 @@ public class DocumentParser implements ParserState {
             List<List<BlockPreProcessorFactory>> blockPreProcessorDependencies,
             InlineParser inlineParser
     ) {
+        this(options, customBlockParserFactories, paragraphPreProcessorDependencies, blockPreProcessorDependencies, inlineParser, 0);
+    }
+
+    /**
+     * @param expectedTextLength expected length of the parsed text, only used to size the block tracking collections
+     */
+    public DocumentParser(
+            DataHolder options,
+            List<CustomBlockParserFactory> customBlockParserFactories,
+            List<List<ParagraphPreProcessorFactory>> paragraphPreProcessorDependencies,
+            List<List<BlockPreProcessorFactory>> blockPreProcessorDependencies,
+            InlineParser inlineParser,
+            int expectedTextLength
+    ) {
+        // documents have one block per 10 to 120 characters, so a sixteenth of the text length avoids most resizing;
+        // the cap keeps a large document with few blocks from allocating large empty collections
+        this.blockTracker = new ClassifyingBlockTracker(Math.min(Math.max(expectedTextLength, 0) / 16, 4096));
         this.options = options;
         this.myParsing = inlineParser.getParsing();
 
