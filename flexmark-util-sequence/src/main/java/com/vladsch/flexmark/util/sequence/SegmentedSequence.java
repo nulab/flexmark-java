@@ -117,6 +117,32 @@ public abstract class SegmentedSequence extends BasedSequenceImpl implements Rep
     }
 
     /**
+     * Fast path for {@link #create(BasedSequence, Iterable)} when all segments are non-empty plain sub-sequences of the
+     * base sequence of {@code basedSequence} and each one starts where the previous one ended. The segmented sequence would
+     * then consist of a single base range and be created as the same base sub-sequence.
+     *
+     * @param basedSequence base sequence for the segments
+     * @param segments      segments to combine
+     * @return base sub-sequence spanning all segments or null if segments are not contiguous plain sub-sequences
+     */
+    public static @Nullable BasedSequence contiguousBaseSubSequence(@NotNull BasedSequence basedSequence, @NotNull List<? extends BasedSequence> segments) {
+        BasedSequence baseSequence = basedSequence.getBaseSequence();
+        int startOffset = -1;
+        int endOffset = -1;
+        for (BasedSequence segment : segments) {
+            if (!(segment instanceof SubSequence) || segment.isEmpty() || segment.getBaseSequence() != baseSequence) return null;
+            if (startOffset == -1) {
+                startOffset = segment.getStartOffset();
+            } else if (segment.getStartOffset() != endOffset) {
+                return null;
+            }
+            endOffset = segment.getEndOffset();
+        }
+
+        return startOffset == -1 ? null : baseSequence.subSequence(startOffset, endOffset);
+    }
+
+    /**
      * Use {@link BasedSequence#getBuilder()} and then {@link SequenceBuilder#addAll(Iterable)} or
      * if you know which are based segments vs. out of base Strings then use {@link BasedSegmentBuilder}
      * to construct segments directly.
@@ -132,33 +158,6 @@ public abstract class SegmentedSequence extends BasedSequenceImpl implements Rep
      *         all the segments were concatenated, while still maintaining
      *         the original offset for each character when using {@link #getIndexOffset(int)}(int index)
      */
-    /**
-     * Fast path for {@link #create(BasedSequence, Iterable)} when all segments are non-empty plain sub-sequences of the
-     * base sequence of {@code basedSequence} and each one starts where the previous one ended. The segmented sequence would
-     * then consist of a single base range and be created as the same base sub-sequence.
-     *
-     * @param basedSequence base sequence for the segments
-     * @param segments      segments to combine
-     * @return base sub-sequence spanning all segments or null if segments are not contiguous plain sub-sequences
-     */
-    public static @Nullable BasedSequence contiguousBaseSubSequence(@NotNull BasedSequence basedSequence, @NotNull List<? extends BasedSequence> segments) {
-        int iMax = segments.size();
-        if (iMax == 0) return null;
-
-        BasedSequence first = segments.get(0);
-        BasedSequence baseSequence = basedSequence.getBaseSequence();
-        if (!(first instanceof SubSequence) || first.isEmpty() || first.getBaseSequence() != baseSequence) return null;
-
-        int endOffset = first.getEndOffset();
-        for (int i = 1; i < iMax; i++) {
-            BasedSequence segment = segments.get(i);
-            if (!(segment instanceof SubSequence) || segment.isEmpty() || segment.getBaseSequence() != baseSequence || segment.getStartOffset() != endOffset) return null;
-            endOffset = segment.getEndOffset();
-        }
-
-        return baseSequence.subSequence(first.getStartOffset(), endOffset);
-    }
-
     public static BasedSequence create(BasedSequence basedSequence, @NotNull Iterable<? extends BasedSequence> segments) {
         return create(basedSequence.getBuilder().addAll(segments));
     }
