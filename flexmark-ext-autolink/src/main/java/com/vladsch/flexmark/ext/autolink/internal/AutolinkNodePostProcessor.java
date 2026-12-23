@@ -71,10 +71,51 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
         }
     }
 
+    /**
+     * Fast pre-check that the text cannot contain a link, so the node can be skipped without unescaping and scanning it.
+     * <p>
+     * The link extractor only finds a link at a {@code ':'} (URL), {@code '@'} (e-mail) or {@code "www."} (WWW), and
+     * {@link #URI_PREFIX} needs {@code "://"}. The text is scanned before it is unescaped, so it may contain a link if
+     * it has {@code '&'} (an HTML entity can decode to any of these characters) or, when IntelliJ dummy identifiers are
+     * removed, the U+001F character (removing one can join {@code "www"}). A backslash escape only removes the backslash
+     * before ASCII punctuation, so it cannot create {@code ':'}, {@code '@'} or {@code "www"}.
+     *
+     * @param chars text before unescaping
+     * @return true if the text has no character from which a link can be found
+     */
+    private boolean cannotContainLink(BasedSequence chars) {
+        int iMax = chars.length();
+        int wCount = 0;
+
+        for (int i = 0; i < iMax; i++) {
+            char c = chars.charAt(i);
+            switch (c) {
+                case ':':
+                case '@':
+                case '&':
+                    return false;
+                case 'w':
+                    if (++wCount == 3) return false;
+                    continue;
+                case '\u001f':
+                    if (intellijDummyIdentifier) return false;
+                    break;
+                default:
+                    break;
+            }
+            wCount = 0;
+        }
+        return true;
+    }
+
     @Override
     public void process(@NotNull NodeTracker state, @NotNull Node node) {
         // TODO: figure our why optimization does not work after AutoLink inserted by inline parser
+        // Checked first: it walks only the ancestors, while the scan below walks the whole text, which is long in code blocks.
         if (node.getAncestorOfType(DoNotDecorate.class, DoNotLinkDecorate.class) != null) return;
+
+        // when the node is not combined with the next nodes, skip it before the more costly checks below if it cannot contain a link
+        if (!(node.getNext() instanceof TypographicText || node.getNext() instanceof HtmlEntity) && cannotContainLink(node.getChars())) return;
 
         BasedSequence combined = node.getChars();
         BasedSequence original = combined;
@@ -120,8 +161,9 @@ public class AutolinkNodePostProcessor extends NodePostProcessor {
             linksList.add(link);
         }
 
-        Matcher matcher = URI_PREFIX.matcher(literal);
-        while (matcher.find()) {
+        // URI_PREFIX can only match where there is "://", the regex is costly to run on text without it
+        Matcher matcher = literal.indexOf("://") == -1 ? null : URI_PREFIX.matcher(literal);
+        while (matcher != null && matcher.find()) {
             int start = matcher.start(1);
             int end = matcher.end(1);
 

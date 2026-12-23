@@ -5,6 +5,7 @@ import com.vladsch.flexmark.util.data.DataHolder;
 import com.vladsch.flexmark.util.data.DataKeyBase;
 import com.vladsch.flexmark.util.sequence.builder.BasedSegmentBuilder;
 import com.vladsch.flexmark.util.sequence.builder.SequenceBuilder;
+import java.util.List;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -113,6 +114,32 @@ public abstract class SegmentedSequence extends BasedSequenceImpl implements Rep
     final public BasedSequence baseSubSequence(int startIndex, int endIndex) {
         SequenceUtils.validateStartEnd(startIndex, endIndex, baseSeq.length());
         return baseSeq.baseSubSequence(startIndex, endIndex);
+    }
+
+    /**
+     * Fast path for {@link #create(BasedSequence, Iterable)} when all segments are non-empty plain sub-sequences of the
+     * base sequence of {@code basedSequence} and each one starts where the previous one ended. The segmented sequence would
+     * then consist of a single base range and be created as the same base sub-sequence.
+     *
+     * @param basedSequence base sequence for the segments
+     * @param segments      segments to combine
+     * @return base sub-sequence spanning all segments or null if segments are not contiguous plain sub-sequences
+     */
+    public static @Nullable BasedSequence contiguousBaseSubSequence(@NotNull BasedSequence basedSequence, @NotNull List<? extends BasedSequence> segments) {
+        BasedSequence baseSequence = basedSequence.getBaseSequence();
+        int startOffset = -1;
+        int endOffset = -1;
+        for (BasedSequence segment : segments) {
+            if (!(segment instanceof SubSequence) || segment.isEmpty() || segment.getBaseSequence() != baseSequence) return null;
+            if (startOffset == -1) {
+                startOffset = segment.getStartOffset();
+            } else if (segment.getStartOffset() != endOffset) {
+                return null;
+            }
+            endOffset = segment.getEndOffset();
+        }
+
+        return startOffset == -1 ? null : baseSequence.subSequence(startOffset, endOffset);
     }
 
     /**

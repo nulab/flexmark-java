@@ -315,6 +315,10 @@ public class LineAppendableImpl implements LineAppendable {
     }
 
     private LineInfo getLineRange(int start, int end, CharSequence prefix) {
+        return getLineRange(start, end, prefix, false);
+    }
+
+    private LineInfo getLineRange(int start, int end, CharSequence prefix, boolean builderRetired) {
         assert start <= end;
 
         CharSequence sequence = appendable.toSequence();
@@ -325,14 +329,28 @@ public class LineAppendableImpl implements LineAppendable {
         }
 
         // KLUDGE: end always has 1 EOL character removed, however, if there is a \r before \n then one more char needs to be removed from end of text
-        CharSequence text = start == Range.NULL.getStart() && end == Range.NULL.getEnd() ? BasedSequence.NULL
-                : sequence.subSequence(start, Math.max(start, end - Math.max(0, eol.length() - 1)));
+        boolean nullText = start == Range.NULL.getStart() && end == Range.NULL.getEnd();
+        int textEnd = nullText ? 0 : Math.max(start, end - Math.max(0, eol.length() - 1));
 
         if (start >= end) {
             prefix = SequenceUtils.trimEnd(prefix);
         }
 
-        CharSequence line = appendable.getBuilder().append(prefix).append(text).append(eol).toSequence();
+        CharSequence text;
+        CharSequence line;
+
+        if (builderRetired && !nullText && start == 0 && prefix.length() == 0 && appendable instanceof StringSequenceBuilder
+                && textEnd + eol.length() == sequence.length() && SequenceUtils.endsWith(sequence, eol)) {
+            // line is the accumulated text as is, no need to copy it into a new builder,
+            // the accumulating builder is replaced by a new one in resetBuilder() and not modified after this
+            text = null;
+            line = sequence;
+        } else {
+            text = nullText ? BasedSequence.NULL : sequence.subSequence(start, textEnd);
+            line = appendable.getBuilder().append(prefix).append(text).append(eol).toSequence();
+        }
+
+        int textLength = text == null ? textEnd : text.length();
 
         LineInfo.Preformatted preformatted;
 
@@ -342,7 +360,7 @@ public class LineAppendableImpl implements LineAppendable {
             preformatted = preFormattedFirstLine == lines.size() ? LineInfo.Preformatted.LAST : LineInfo.Preformatted.NONE;
         }
 
-        return LineInfo.create(line, getLastLineInfo(), prefix.length(), text.length(), line.length(), isBlank(prefix), allWhitespace || text.length() == 0, preformatted);
+        return LineInfo.create(line, getLastLineInfo(), prefix.length(), textLength, line.length(), isBlank(prefix), allWhitespace || textLength == 0, preformatted);
     }
 
     private void resetBuilder() {
@@ -352,7 +370,7 @@ public class LineAppendableImpl implements LineAppendable {
     }
 
     private void addLineRange(int start, int end, CharSequence prefix) {
-        lines.add(getLineRange(start, end, prefix));
+        lines.add(getLineRange(start, end, prefix, true));
         resetBuilder();
     }
 
@@ -535,9 +553,41 @@ public class LineAppendableImpl implements LineAppendable {
     }
 
     private void appendImpl(CharSequence csq, int start, int end) {
+        if (passThrough || !(appendable instanceof StringSequenceBuilder)) {
+            int i = start;
+            while (i < end) {
+                appendImpl(csq, i++);
+            }
+            return;
+        }
+
+        // fast path: a run of characters starting with a non-whitespace character and not containing EOL or tab
+        // is appended in bulk. The result is identical to appending them one at a time because for these characters
+        // appendImpl(CharSequence, int) only appends the character and updates whitespace flags. Spaces are
+        // included in the run only when they would be appended as is: once a non-whitespace character was
+        // appended to the line, leading whitespace trimming no longer applies, so only whitespace collapsing
+        // outside of pre-formatted text needs per character handling.
         int i = start;
         while (i < end) {
-            appendImpl(csq, i++);
+            char c = csq.charAt(i);
+            if (c == EOL || c == '\t' || c == ' ') {
+                appendImpl(csq, i++);
+            } else {
+                doEolOnFirstTest();
+
+                boolean withSpaces = preFormattedNesting > 0 || !any(F_COLLAPSE_WHITESPACE);
+                int runEnd = i + 1;
+                while (runEnd < end) {
+                    char rc = csq.charAt(runEnd);
+                    if (rc == EOL || rc == '\t' || rc == ' ' && !withSpaces) break;
+                    runEnd++;
+                }
+
+                allWhitespace = false;
+                lastWasWhitespace = csq.charAt(runEnd - 1) == ' ';
+                appendable.append(csq, i, runEnd);
+                i = runEnd;
+            }
         }
     }
 
@@ -839,6 +889,14 @@ public class LineAppendableImpl implements LineAppendable {
         int iMax = min(getLineCountWithPending(), endLine);
         int lastNonBlankLine = lastNonBlankLine(iMax);
         int consecutiveBlankLines = 0;
+
+        if (out instanceof StringBuilder && startLine == 0 && iMax > 0 && iMax <= lines.size()) {
+            // reserve capacity for the output to avoid repeated growth of the builder, does not affect output
+            // prefixes are not output without withPrefixes, so their length is not reserved then
+            LineInfo lastInfo = lines.get(iMax - 1);
+            int reserved = withPrefixes ? lastInfo.sumLength : lastInfo.sumLength - lastInfo.sumPrefixLength;
+            ((StringBuilder) out).ensureCapacity(((StringBuilder) out).length() + reserved);
+        }
 
         for (int i = startLine; i < iMax; i++) {
             LineInfo info = getLineInfo(i);

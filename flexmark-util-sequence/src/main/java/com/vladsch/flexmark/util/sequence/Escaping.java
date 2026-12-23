@@ -228,8 +228,114 @@ public class Escaping {
     final public static @NotNull CharPredicate AMP_BACKSLASH_SET = CharPredicate.anyOf('\\', '&');
 
     public static String escapeHtml(@NotNull CharSequence s, boolean preserveEntities) {
-        Pattern p = preserveEntities ? XML_SPECIAL_OR_ENTITY : XML_SPECIAL_RE;
-        return replaceAll(p, s, UNSAFE_CHAR_REPLACER);
+        // hand coded equivalent of replaceAll(preserveEntities ? XML_SPECIAL_OR_ENTITY : XML_SPECIAL_RE, s, UNSAFE_CHAR_REPLACER)
+        int iMax = s.length();
+        StringBuilder sb = null;
+        int lastEnd = 0;
+
+        for (int i = 0; i < iMax; i++) {
+            char c = s.charAt(i);
+            String replacement;
+            switch (c) {
+                case '&':
+                    if (preserveEntities) {
+                        int entityEnd = matchEntity(s, i, iMax);
+                        if (entityEnd > 0) {
+                            // entities are preserved as is
+                            i = entityEnd - 1;
+                            continue;
+                        }
+                    }
+                    replacement = "&amp;";
+                    break;
+                case '<':
+                    replacement = "&lt;";
+                    break;
+                case '>':
+                    replacement = "&gt;";
+                    break;
+                case '"':
+                    replacement = "&quot;";
+                    break;
+                default:
+                    continue;
+            }
+
+            if (sb == null) sb = new StringBuilder(iMax + 16);
+            sb.append(s, lastEnd, i);
+            sb.append(replacement);
+            lastEnd = i + 1;
+        }
+
+        if (sb == null) {
+            return String.valueOf(s);
+        }
+
+        if (lastEnd != iMax) {
+            sb.append(s, lastEnd, iMax);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isAsciiHexDigit(char c) {
+        return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F';
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
+    }
+
+    /**
+     * Hand coded equivalent of matching {@link #ENTITY} case insensitive at the given index
+     *
+     * @param s     sequence
+     * @param index index of the '&amp;' character
+     * @param iMax  end of sequence
+     * @return end index of the matched entity or -1 if no entity at index
+     */
+    private static int matchEntity(@NotNull CharSequence s, int index, int iMax) {
+        int i = index + 1;
+        if (i >= iMax) return -1;
+        char c = s.charAt(i);
+
+        int maxCount;
+        int minCount = 1;
+        boolean hex = false;
+
+        if (c == '#') {
+            i++;
+            if (i >= iMax) return -1;
+            c = s.charAt(i);
+            if (c == 'x' || c == 'X') {
+                hex = true;
+                i++;
+            } else if (!isAsciiDigit(c)) {
+                return -1;
+            }
+            maxCount = 8;
+        } else if (isAsciiLetter(c)) {
+            i++;
+            maxCount = 31;
+        } else {
+            return -1;
+        }
+
+        int count = 0;
+        while (i < iMax && count <= maxCount) {
+            c = s.charAt(i);
+            boolean valid = hex ? isAsciiHexDigit(c) : maxCount == 8 ? isAsciiDigit(c) : isAsciiLetter(c) || isAsciiDigit(c);
+            if (!valid) break;
+            count++;
+            i++;
+        }
+
+        if (count < minCount || count > maxCount) return -1;
+        if (i >= iMax || s.charAt(i) != ';') return -1;
+        return i + 1;
     }
 
     @NotNull
@@ -246,11 +352,20 @@ public class Escaping {
      */
     @NotNull
     public static String unescapeString(@NotNull CharSequence s) {
-        if (BACKSLASH_OR_AMP.matcher(s).find()) {
+        if (containsBackslashOrAmp(s)) {
             return replaceAll(ENTITY_OR_ESCAPED_CHAR, s, UNESCAPE_REPLACER);
         } else {
             return String.valueOf(s);
         }
+    }
+
+    private static boolean containsBackslashOrAmp(@NotNull CharSequence s) {
+        int iMax = s.length();
+        for (int i = 0; i < iMax; i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '&') return true;
+        }
+        return false;
     }
 
     /**
@@ -394,6 +509,14 @@ public class Escaping {
      */
     @NotNull
     public static String normalizeEOL(@NotNull CharSequence s, boolean endWithEOL) {
+        if (!endWithEOL) {
+            // without \r there is nothing to normalize and the result is the same text
+            int iMax = s.length();
+            int i = 0;
+            while (i < iMax && s.charAt(i) != '\r') i++;
+            if (i == iMax) return String.valueOf(s);
+        }
+
         StringBuilder sb = new StringBuilder(s.length());
         int iMax = s.length();
         boolean hadCR = false;

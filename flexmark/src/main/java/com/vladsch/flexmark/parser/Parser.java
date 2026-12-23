@@ -385,7 +385,8 @@ public class Parser implements IParse {
                 , blockParserFactories
                 , paragraphPreProcessorFactories
                 , blockPreProcessorDependencies
-                , inlineParserFactory.inlineParser(options, specialCharacters, delimiterCharacters, delimiterProcessors, linkRefProcessors, inlineParserExtensionFactories));
+                , inlineParserFactory.inlineParser(options, specialCharacters, delimiterCharacters, delimiterProcessors, linkRefProcessors, inlineParserExtensionFactories)
+                , input.length());
         Document document = documentParser.parse(input);
         return postProcess(document);
     }
@@ -406,7 +407,8 @@ public class Parser implements IParse {
                 , blockParserFactories
                 , paragraphPreProcessorFactories
                 , blockPreProcessorDependencies
-                , inlineParserFactory.inlineParser(options, specialCharacters, delimiterCharacters, delimiterProcessors, linkRefProcessors, inlineParserExtensionFactories));
+                , inlineParserFactory.inlineParser(options, specialCharacters, delimiterCharacters, delimiterProcessors, linkRefProcessors, inlineParserExtensionFactories)
+                , input.length());
         Document document = documentParser.parse(BasedSequence.of(input));
         return postProcess(document);
     }

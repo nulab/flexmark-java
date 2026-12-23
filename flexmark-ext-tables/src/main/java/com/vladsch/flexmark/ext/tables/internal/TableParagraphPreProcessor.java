@@ -20,6 +20,7 @@ import com.vladsch.flexmark.util.sequence.BasedSequence;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 public class TableParagraphPreProcessor implements ParagraphPreProcessor {
@@ -116,7 +117,16 @@ public class TableParagraphPreProcessor implements ParagraphPreProcessor {
     final private TableParserOptions options;
     Pattern TABLE_HEADER_SEPARATOR;
 
+    // the separator patterns are immutable and only depend on the arguments, so they are compiled once and shared
+    // by all parsers and threads instead of being compiled for every parsed document
+    final private static ConcurrentHashMap<String, Pattern> TABLE_HEADER_SEPARATORS = new ConcurrentHashMap<>();
+
     public static Pattern getTableHeaderSeparator(int minColumnDashes, String intellijDummyIdentifier) {
+        String key = minColumnDashes + ":" + intellijDummyIdentifier;
+        return TABLE_HEADER_SEPARATORS.computeIfAbsent(key, k -> compileTableHeaderSeparator(minColumnDashes, intellijDummyIdentifier));
+    }
+
+    private static Pattern compileTableHeaderSeparator(int minColumnDashes, String intellijDummyIdentifier) {
         int minCol = minColumnDashes >= 1 ? minColumnDashes : 1;
         int minColDash = minColumnDashes >= 2 ? minColumnDashes - 1 : 1;
         int minColDashes = minColumnDashes >= 3 ? minColumnDashes - 2 : 1;

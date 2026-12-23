@@ -10,7 +10,7 @@ import com.vladsch.flexmark.util.sequence.SequenceUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -333,11 +333,30 @@ public class Parsing {
         }
     }
 
-    final static HashMap<String, HashMap<PatternTypeFlags, Pattern>> cachedPatterns = new HashMap<>();
+    private static class DynamicPatterns {
+        Pattern LINK_DESTINATION_MATCHED_PARENS_NOSP;
+        Pattern LINK_DESTINATION;
+        Pattern LINK_DESTINATION_MATCHED_PARENS;
+        Pattern EMAIL_AUTOLINK;
+        Pattern AUTOLINK;
+        Pattern WWW_AUTOLINK;
+        Pattern HTML_TAG;
+        Pattern LIST_ITEM_MARKER;
+    }
+
+    final static ConcurrentHashMap<PatternTypeFlags, DynamicPatterns> cachedDynamicPatterns = new ConcurrentHashMap<>();
+
+    // concurrent maps so that parsers created on different threads can look up the cached patterns without locking
+    final static ConcurrentHashMap<String, ConcurrentHashMap<PatternTypeFlags, Pattern>> cachedPatterns = new ConcurrentHashMap<>();
 
     static Pattern getCachedPattern(@NotNull String patternName, @NotNull PatternTypeFlags cachedTypeFlags, @NotNull Function<PatternTypeFlags, Pattern> factory) {
-        HashMap<PatternTypeFlags, Pattern> patternMap = cachedPatterns.computeIfAbsent(patternName, (key) -> new HashMap<>());
-        return patternMap.computeIfAbsent(cachedTypeFlags, factory);
+        ConcurrentHashMap<PatternTypeFlags, Pattern> patternMap = cachedPatterns.get(patternName);
+        if (patternMap == null) {
+            patternMap = cachedPatterns.computeIfAbsent(patternName, (key) -> new ConcurrentHashMap<>());
+        }
+
+        Pattern pattern = patternMap.get(cachedTypeFlags);
+        return pattern != null ? pattern : patternMap.computeIfAbsent(cachedTypeFlags, factory);
     }
 
     public Parsing(DataHolder options) {
@@ -405,63 +424,80 @@ public class Parsing {
         this.LINK_DESTINATION_ANGLES = spaceInLinkUrl ? ST_LINK_DESTINATION_ANGLES_SPC : ST_LINK_DESTINATION_ANGLES_NO_SPC;
         this.ENTITY_HERE = intellijDummyIdentifier ? ST_ENTITY_HERE_IDI : ST_ENTITY_HERE_NO_IDI;
 
-        // init dynamic patterns
-        synchronized (cachedPatterns) {
-            this.LINK_DESTINATION_MATCHED_PARENS_NOSP = getCachedPattern("LINK_DESTINATION_MATCHED_PARENS_NOSP", patternTypeFlags.withJekyllMacroInLinkUrl(), entry -> Pattern.compile(
-                    "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "")
-                            + (REG_CHAR + "|") +
-                            ESCAPED_CHAR + "|\\\\|\\(|\\))*"));
-
-            this.LINK_DESTINATION = getCachedPattern("LINK_DESTINATION", patternTypeFlags.withJekyllMacroSpaceInLinkUrl(), entry -> Pattern.compile(
-                    "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "") +
-                            (spaceInLinkUrl ? "(?:" + REG_CHAR_SP + ")|" : REG_CHAR + "|") +
-                            ESCAPED_CHAR + "|\\\\|" + (spaceInLinkUrl ? IN_PARENS_W_SP : IN_PARENS_NOSP) + ")*"));
-
-            this.LINK_DESTINATION_MATCHED_PARENS = getCachedPattern("LINK_DESTINATION_MATCHED_PARENS", patternTypeFlags.withJekyllMacroSpaceInLinkUrl(), entry -> Pattern.compile(
-                    "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "")
-                            + (spaceInLinkUrl ? "(?:" + REG_CHAR_SP + ")|" : REG_CHAR + "|") +
-                            ESCAPED_CHAR + "|\\\\|\\(|\\))*"));
-
-            this.EMAIL_AUTOLINK = getCachedPattern("EMAIL_AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
-                    "^<(" +
-                            "(?:[a-zA-Z0-9" + ADDITIONAL_CHARS + ".!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?(?:\\.[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?)*)" +
-                            (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
-                            ")>"));
-
-            this.AUTOLINK = getCachedPattern("AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
-                    "^<(" +
-                            "(?:[a-zA-Z][a-zA-Z0-9" + ADDITIONAL_CHARS + ".+-]{1,31}:[^<>" + EXCLUDED_0_TO_SPACE + "]*)" +
-                            (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
-                            ")>"));
-
-            this.WWW_AUTOLINK = getCachedPattern("WWW_AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
-                    "^<(" +
-                            "(?:w" + ADDITIONAL_CHARS + "?){3,3}\\.[^<>" + EXCLUDED_0_TO_SPACE + "]*" +
-                            (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
-                            ")>"));
-
-            this.HTML_TAG = getCachedPattern("HTML_TAG", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile('^' + ("(?:" + OPENTAG + "|" + CLOSETAG + "|" + HTMLCOMMENT
-                    + "|" + PROCESSINGINSTRUCTION + "|" + DECLARATION + "|" + CDATA +
-                    (htmlForTranslator ? "|<(?:" + translationHtmlInlineTagPattern + ")>|</(?:" + translationHtmlInlineTagPattern + ")>" : "") + ")"), Pattern.CASE_INSENSITIVE));
-
-            this.LIST_ITEM_MARKER = getCachedPattern("LIST_ITEM_MARKER", patternTypeFlags.withItemPrefixChars(), entry -> {
-                if (listsItemMarkerSpace) {
-                    if (listsOrderedItemDotOnly) {
-                        return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?=[ \t])|^(\\d{1,9})([.])(?=[ \t])");
-                    } else {
-                        return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?=[ \t])|^(\\d{1,9})([.)])(?=[ \t])");
-                    }
-                } else {
-                    if (listsOrderedItemDotOnly) {
-                        return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?= |\t|$)|^(\\d{1,9})([.])(?= |\t|$)");
-                    } else {
-                        return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?= |\t|$)|^(\\d{1,9})([.)])(?= |\t|$)");
-                    }
-                }
-            });
+        // init dynamic patterns, the full pattern flags determine all of them so they are looked up with one lookup
+        DynamicPatterns dynamicPatterns = cachedDynamicPatterns.get(patternTypeFlags);
+        if (dynamicPatterns == null) {
+            dynamicPatterns = cachedDynamicPatterns.computeIfAbsent(patternTypeFlags, this::computeDynamicPatterns);
         }
 
+        this.LINK_DESTINATION_MATCHED_PARENS_NOSP = dynamicPatterns.LINK_DESTINATION_MATCHED_PARENS_NOSP;
+        this.LINK_DESTINATION = dynamicPatterns.LINK_DESTINATION;
+        this.LINK_DESTINATION_MATCHED_PARENS = dynamicPatterns.LINK_DESTINATION_MATCHED_PARENS;
+        this.EMAIL_AUTOLINK = dynamicPatterns.EMAIL_AUTOLINK;
+        this.AUTOLINK = dynamicPatterns.AUTOLINK;
+        this.WWW_AUTOLINK = dynamicPatterns.WWW_AUTOLINK;
+        this.HTML_TAG = dynamicPatterns.HTML_TAG;
+        this.LIST_ITEM_MARKER = dynamicPatterns.LIST_ITEM_MARKER;
+
         this.HTMLTAG = this.HTML_TAG.pattern();
+    }
+
+    private DynamicPatterns computeDynamicPatterns(PatternTypeFlags patternTypeFlags) {
+        DynamicPatterns patterns = new DynamicPatterns();
+        patterns.LINK_DESTINATION_MATCHED_PARENS_NOSP = getCachedPattern("LINK_DESTINATION_MATCHED_PARENS_NOSP", patternTypeFlags.withJekyllMacroInLinkUrl(), entry -> Pattern.compile(
+                "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "")
+                        + (REG_CHAR + "|") +
+                        ESCAPED_CHAR + "|\\\\|\\(|\\))*"));
+
+        patterns.LINK_DESTINATION = getCachedPattern("LINK_DESTINATION", patternTypeFlags.withJekyllMacroSpaceInLinkUrl(), entry -> Pattern.compile(
+                "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "") +
+                        (spaceInLinkUrl ? "(?:" + REG_CHAR_SP + ")|" : REG_CHAR + "|") +
+                        ESCAPED_CHAR + "|\\\\|" + (spaceInLinkUrl ? IN_PARENS_W_SP : IN_PARENS_NOSP) + ")*"));
+
+        patterns.LINK_DESTINATION_MATCHED_PARENS = getCachedPattern("LINK_DESTINATION_MATCHED_PARENS", patternTypeFlags.withJekyllMacroSpaceInLinkUrl(), entry -> Pattern.compile(
+                "^(?:" + (parseJekyllMacroInLinkUrl ? IN_BRACES_W_SP + "|" : "")
+                        + (spaceInLinkUrl ? "(?:" + REG_CHAR_SP + ")|" : REG_CHAR + "|") +
+                        ESCAPED_CHAR + "|\\\\|\\(|\\))*"));
+
+        patterns.EMAIL_AUTOLINK = getCachedPattern("EMAIL_AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
+                "^<(" +
+                        "(?:[a-zA-Z0-9" + ADDITIONAL_CHARS + ".!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?(?:\\.[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?)*)" +
+                        (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
+                        ")>"));
+
+        patterns.AUTOLINK = getCachedPattern("AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
+                "^<(" +
+                        "(?:[a-zA-Z][a-zA-Z0-9" + ADDITIONAL_CHARS + ".+-]{1,31}:[^<>" + EXCLUDED_0_TO_SPACE + "]*)" +
+                        (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
+                        ")>"));
+
+        patterns.WWW_AUTOLINK = getCachedPattern("WWW_AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
+                "^<(" +
+                        "(?:w" + ADDITIONAL_CHARS + "?){3,3}\\.[^<>" + EXCLUDED_0_TO_SPACE + "]*" +
+                        (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
+                        ")>"));
+
+        patterns.HTML_TAG = getCachedPattern("HTML_TAG", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile('^' + ("(?:" + OPENTAG + "|" + CLOSETAG + "|" + HTMLCOMMENT
+                + "|" + PROCESSINGINSTRUCTION + "|" + DECLARATION + "|" + CDATA +
+                (htmlForTranslator ? "|<(?:" + translationHtmlInlineTagPattern + ")>|</(?:" + translationHtmlInlineTagPattern + ")>" : "") + ")"), Pattern.CASE_INSENSITIVE));
+
+        patterns.LIST_ITEM_MARKER = getCachedPattern("LIST_ITEM_MARKER", patternTypeFlags.withItemPrefixChars(), entry -> {
+            if (listsItemMarkerSpace) {
+                if (listsOrderedItemDotOnly) {
+                    return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?=[ \t])|^(\\d{1,9})([.])(?=[ \t])");
+                } else {
+                    return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?=[ \t])|^(\\d{1,9})([.)])(?=[ \t])");
+                }
+            } else {
+                if (listsOrderedItemDotOnly) {
+                    return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?= |\t|$)|^(\\d{1,9})([.])(?= |\t|$)");
+                } else {
+                    return Pattern.compile("^([\\Q" + itemPrefixChars + "\\E])(?= |\t|$)|^(\\d{1,9})([.)])(?= |\t|$)");
+                }
+            }
+        });
+
+        return patterns;
     }
 
     /**

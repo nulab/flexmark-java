@@ -16,41 +16,53 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class ClassifyingBlockTracker implements BlockTracker, BlockParserTracker {
-    protected final ClassificationBag<Class<?>, Node> nodeClassifier = new ClassificationBag<>(NodeClassifier.INSTANCE);
-    protected final OrderedMultiMap<BlockParser, Block> allBlockParsersMap = new OrderedMultiMap<>(new CollectionHost<Paired<BlockParser, Block>>() {
-        @Override
-        public void adding(int index, @Nullable Paired<BlockParser, Block> paired, @Nullable Object v) {
-            Block block = paired.getSecond();
-            if (block != null) nodeClassifier.add(block);
-        }
+    protected final ClassificationBag<Class<?>, Node> nodeClassifier;
+    protected final OrderedMultiMap<BlockParser, Block> allBlockParsersMap;
 
-        @Override
-        public Object removing(int index, @Nullable Paired<BlockParser, Block> paired) {
-            Block block = paired.getSecond();
-            if (block != null) nodeClassifier.remove(block);
-            return paired;
-        }
+    public ClassifyingBlockTracker() {
+        this(0);
+    }
 
-        @Override
-        public void clearing() {
-            nodeClassifier.clear();
-        }
+    /**
+     * @param capacity expected number of block parsers, only used to size the collections
+     */
+    public ClassifyingBlockTracker(int capacity) {
+        nodeClassifier = new ClassificationBag<>(capacity, NodeClassifier.INSTANCE);
+        allBlockParsersMap = new OrderedMultiMap<>(capacity, new CollectionHost<Paired<BlockParser, Block>>() {
+            @Override
+            public void adding(int index, @Nullable Paired<BlockParser, Block> paired, @Nullable Object v) {
+                Block block = paired.getSecond();
+                if (block != null) nodeClassifier.add(block);
+            }
 
-        @Override
-        public void addingNulls(int index) {
-            // ignore
-        }
+            @Override
+            public Object removing(int index, @Nullable Paired<BlockParser, Block> paired) {
+                Block block = paired.getSecond();
+                if (block != null) nodeClassifier.remove(block);
+                return paired;
+            }
 
-        @Override
-        public boolean skipHostUpdate() {
-            return false;
-        }
+            @Override
+            public void clearing() {
+                nodeClassifier.clear();
+            }
 
-        @Override
-        public int getIteratorModificationCount() {
-            return allBlockParsersMap.getModificationCount();
-        }
-    });
+            @Override
+            public void addingNulls(int index) {
+                // ignore
+            }
+
+            @Override
+            public boolean skipHostUpdate() {
+                return false;
+            }
+
+            @Override
+            public int getIteratorModificationCount() {
+                return allBlockParsersMap.getModificationCount();
+            }
+        });
+    }
 
     public OrderedSet<BlockParser> allBlockParsers() {
         return allBlockParsersMap.keySet();

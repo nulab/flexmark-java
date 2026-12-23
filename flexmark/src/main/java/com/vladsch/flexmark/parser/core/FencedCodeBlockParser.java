@@ -186,7 +186,9 @@ public class FencedCodeBlockParser extends AbstractBlockParser {
             int nextNonSpace = state.getNextNonSpaceIndex();
             BasedSequence line = state.getLine();
             Matcher matcher;
-            if (state.getIndent() < 4) {
+            // the opening fence pattern starts with '`' or '~'
+            char firstChar = nextNonSpace < line.length() ? line.charAt(nextNonSpace) : '\0';
+            if (state.getIndent() < 4 && (firstChar == '`' || firstChar == '~')) {
                 BasedSequence trySequence = line.subSequence(nextNonSpace, line.length());
                 if ((matcher = OPENING_FENCE.matcher(trySequence)).find()) {
                     int fenceLength = matcher.group(0).length();

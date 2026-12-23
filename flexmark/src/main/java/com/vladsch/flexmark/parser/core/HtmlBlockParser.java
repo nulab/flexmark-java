@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,12 +28,21 @@ public class HtmlBlockParser extends AbstractBlockParser {
     final public static String HTML_COMMENT_CLOSE = "-->";
 
     private static class Patterns {
+        // the patterns are immutable and only depend on the block tags and the parsing's tag patterns, so they are
+        // compiled once and shared by all parsers and threads instead of being compiled for every parsed document
+        final private static ConcurrentHashMap<String, Patterns> CACHE = new ConcurrentHashMap<>();
+
         final public int COMMENT_PATTERN_INDEX;
         final public Pattern[][] BLOCK_PATTERNS;
 
-        public Patterns(Parsing parsing, DataHolder options) {
-            this.COMMENT_PATTERN_INDEX = 2;
+        static Patterns get(Parsing parsing, DataHolder options) {
+            String blockTags = blockTags(options);
+            String key = blockTags + '\u0000' + parsing.OPENTAG + '\u0000' + parsing.CLOSETAG;
+            Patterns patterns = CACHE.get(key);
+            return patterns != null ? patterns : CACHE.computeIfAbsent(key, k -> new Patterns(parsing, blockTags));
+        }
 
+        private static String blockTags(DataHolder options) {
             // dynamic block tags
             StringBuilder sb = new StringBuilder();
             String delimiter = "";
@@ -51,7 +61,11 @@ public class HtmlBlockParser extends AbstractBlockParser {
                 delimiter = "|";
             }
 
-            String blockTags = sb.toString();
+            return sb.toString();
+        }
+
+        private Patterns(Parsing parsing, String blockTags) {
+            this.COMMENT_PATTERN_INDEX = 2;
 
             this.BLOCK_PATTERNS = new Pattern[][] {
                     { null, null }, // not used (no type 0)
@@ -324,7 +338,7 @@ public class HtmlBlockParser extends AbstractBlockParser {
                         }
 
                         if (myPatterns == null) {
-                            myPatterns = new Patterns(state.getParsing(), state.getProperties());
+                            myPatterns = Patterns.get(state.getParsing(), state.getProperties());
                         }
 
                         Pattern opener = myPatterns.BLOCK_PATTERNS[blockType][0];

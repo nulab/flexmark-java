@@ -81,7 +81,10 @@ public abstract class ContentNode extends Node implements Content {
     @NotNull
     @Override
     public BasedSequence getContentChars() {
-        return lineSegments.isEmpty() ? BasedSequence.NULL : SegmentedSequence.create(lineSegments.get(0), lineSegments);
+        if (lineSegments.isEmpty()) return BasedSequence.NULL;
+
+        BasedSequence contiguous = SegmentedSequence.contiguousBaseSubSequence(lineSegments.get(0), lineSegments);
+        return contiguous != null ? contiguous : SegmentedSequence.create(lineSegments.get(0), lineSegments);
     }
 
     @NotNull
