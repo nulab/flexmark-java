@@ -22,6 +22,7 @@ import org.junit.runners.Suite;
         ImageAltUndefinedReferenceTest.class,
         ParserTest.class,
         LinkDestinationParserTest.class,
+        InlineRegexStackOverflowTest.class,
         PathologicalTestSuite.class,
         SpecialInputTest.class,
         UsageExampleTest.class,

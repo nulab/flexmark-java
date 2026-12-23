@@ -38,7 +38,19 @@ public class Parsing {
             "'(" + ST_ESCAPED_CHAR + "|[^'\\x00])*'" +
             '|' +
             "\\((" + ST_ESCAPED_CHAR + "|[^)\\x00])*\\))";
-    final private static Pattern ST_LINK_TITLE = Pattern.compile("^" + ST_LINK_TITLE_STRING);
+    // Not LINK_TITLE_STRING: java.util.regex matches its greedy group repetitions recursively, one set of stack frames per
+    // character, and a title of a few thousand characters overflowed the stack. LINK_TITLE_STRING itself stays as it is because
+    // extensions append to it and rely on its backtracking.
+    final private static Pattern ST_LINK_TITLE = Pattern.compile("^(?>" +
+            linkTitle("\"", "\"", "\"") + '|' + linkTitle("'", "'", "'") + '|' + linkTitle("\\(", "\\)", ")") + ")");
+
+    // A possessive repetition is matched in a loop, but never gives back an escaped closer. The second alternative keeps closing
+    // a title that has only escaped closers at the last one of them, as the backtracking of LINK_TITLE_STRING does.
+    private static String linkTitle(String opener, String closer, String closerInClass) {
+        return opener + "(?:" + ST_ESCAPED_CHAR + "|[^" + closerInClass + "\\x00])*+" + closer +
+                '|' + opener + "[^\\x00]*" + closer;
+    }
+
     final public String EOL = ST_EOL;
     final public String ESCAPED_CHAR = ST_ESCAPED_CHAR;
     final public Pattern LINK_LABEL = ST_LINK_LABEL;
@@ -461,7 +473,7 @@ public class Parsing {
 
         patterns.EMAIL_AUTOLINK = getCachedPattern("EMAIL_AUTOLINK", patternTypeFlags.withHtmlTranslator(), entry -> Pattern.compile(
                 "^<(" +
-                        "(?:[a-zA-Z0-9" + ADDITIONAL_CHARS + ".!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?(?:\\.[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?)*)" +
+                        "(?:[a-zA-Z0-9" + ADDITIONAL_CHARS + ".!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?(?:\\.[a-zA-Z0-9" + ADDITIONAL_CHARS + "](?:[a-zA-Z0-9" + ADDITIONAL_CHARS + "-]{0,61}[a-zA-Z0-9" + ADDITIONAL_CHARS + "])?)*+)" +
                         (htmlForTranslator ? "|(?:" + translationAutolinkTagPattern + ")" : "") +
                         ")>"));
 
