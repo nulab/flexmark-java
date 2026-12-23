@@ -65,7 +65,23 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
      * Text nodes of the brackets which can still be closed. These have to stay in place until the bracket is closed,
      * see {@link #removeDelimiterKeepNode(Delimiter)}.
      */
-    final private Set<Node> openBracketNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<Node> openBracketNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /**
+     * Maximum depth of nested inline nodes, see {@link Parser#INLINE_NESTING_LIMIT}.
+     */
+    final private int inlineNestingLimit;
+
+    /**
+     * Depth of the links, images and delimited nodes of the block, 1 when they contain none of these. Undefined
+     * references are not a level, but have the depth of their content.
+     */
+    private Map<Node, Integer> inlineDepths = new IdentityHashMap<>();
+
+    /**
+     * Index of the last link, image or footnote around a node as deep as the limit. A bracket before it can no longer be closed.
+     */
+    private int deepestNodeIndex;
 
     public InlineParserImpl(
             DataHolder options,
@@ -81,6 +97,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         this.delimiterCharacters = delimiterCharacters;
         this.originalSpecialCharacters = specialCharacters;
         this.specialCharacters = specialCharacters;
+        this.inlineNestingLimit = this.options.inlineNestingLimit > 0 ? this.options.inlineNestingLimit : Integer.MAX_VALUE;
         this.inlineParserExtensionFactories = !inlineParserExtensionFactories.isEmpty() ? inlineParserExtensionFactories : null;
 
         if (this.options.useHardcodedLinkAddressParser) {
@@ -169,7 +186,10 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         this.index = 0;
         this.lastDelimiter = null;
         this.lastBracket = null;
-        this.openBracketNodes.clear();
+        // not cleared: that takes time by the size of the largest block so far
+        if (!this.openBracketNodes.isEmpty()) this.openBracketNodes = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (!this.inlineDepths.isEmpty()) this.inlineDepths = new IdentityHashMap<>();
+        this.deepestNodeIndex = -1;
 
         boolean customOnly = (block instanceof DoNotDecorate);// || block.getAncestorOfType(DoNotDecorate.class) != null;
 
@@ -179,7 +199,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         } while (moreToParse);
 
         // brackets which are still open can no longer be closed, their text can be merged with unused delimiters
-        openBracketNodes.clear();
+        if (!openBracketNodes.isEmpty()) openBracketNodes = Collections.newSetFromMap(new IdentityHashMap<>());
         processDelimiters(null);
         flushTextNode();
 
@@ -821,6 +841,13 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             return true;
         }
 
+        if (opener.getStartIndex() < deepestNodeIndex) {
+            // it would nest its content beyond the limit, keep it as text
+            appendText(input.subSequence(index - 1, index));
+            removeLastBracket();
+            return true;
+        }
+
         nestedBrackets = 0;
 
         // Check to see if we have a link/image
@@ -1139,6 +1166,14 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                 toRemove.unlink();
             } else {
                 toRemove.unlink();
+            }
+
+            if (insertNode.getParent() != null) {
+                // an undefined reference is text in the end, it does not count as a level
+                boolean isUndefinedRef = insertNode instanceof RefNode && !((RefNode) insertNode).isDefined();
+                int depth = maxInlineDepth(insertNode.getFirstChild()) + (isUndefinedRef ? 0 : 1);
+                inlineDepths.put(insertNode, depth);
+                if (depth > inlineNestingLimit) deepestNodeIndex = opener.getStartIndex();
             }
 
             return true;
@@ -1492,12 +1527,22 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
         }
     }
 
+    private int maxInlineDepth(Node node) {
+        int depth = 0;
+        for (; node != null; node = node.getNext()) {
+            if (!(node instanceof Text)) depth = Math.max(depth, inlineDepths.getOrDefault(node, 0));
+        }
+        return depth;
+    }
+
     @Override
     public void processDelimiters(Delimiter stackBottom) {
         Map<Character, Delimiter> openersBottom = new HashMap<>();
+        // delimiters up to this one are before a node as deep as the limit, so they cannot open anymore
+        Delimiter nestingBottom = null;
 
-        // find first closer above stackBottom:
-        Delimiter closer = lastDelimiter;
+        // find first closer above stackBottom, without walking down the whole stack when there is nothing above it:
+        Delimiter closer = lastDelimiter == stackBottom ? null : lastDelimiter;
         while (closer != null && closer.getPrevious() != stackBottom) {
             closer = closer.getPrevious();
         }
@@ -1519,7 +1564,7 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             boolean openerFound = false;
             boolean potentialOpenerFound = false;
             Delimiter opener = closer.getPrevious();
-            while (opener != null && opener != stackBottom && opener != openersBottom.get(delimiterChar)) {
+            while (opener != null && opener != stackBottom && opener != nestingBottom && opener != openersBottom.get(delimiterChar)) {
                 if (opener.canOpen() && opener.getDelimiterChar() == openingDelimiterChar) {
                     potentialOpenerFound = true;
                     useDelims = delimiterProcessor.getDelimiterUse(opener, closer);
@@ -1552,6 +1597,20 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
                 continue;
             }
 
+            int depth = 0;
+            Delimiter before = closer.getPrevious();
+            for (Node node = closer.getNode().getPrevious(); node != null && node != opener.getNode(); node = node.getPrevious()) {
+                depth = Math.max(depth, inlineDepths.getOrDefault(node, 0));
+                if (depth >= inlineNestingLimit) break;
+                if (node == before.getNode()) before = before.getPrevious();
+            }
+
+            if (depth >= inlineNestingLimit) {
+                nestingBottom = before;
+                closer = closer.getNext();
+                continue;
+            }
+
             // Remove number of used delimiters from stack and inline nodes.
             opener.setNumDelims(opener.getNumDelims() - useDelims);
             closer.setNumDelims(closer.getNumDelims() - useDelims);
@@ -1565,6 +1624,9 @@ public class InlineParserImpl extends LightInlineParserImpl implements InlinePar
             closer.setNumDelims(closer.getNumDelims() + useDelims);
 
             delimiterProcessor.process(opener, closer, useDelims);
+
+            Node processed = opener.getNode().getNext();
+            if (processed != null && processed.hasChildren()) inlineDepths.put(processed, depth + 1);
 
             opener.setNumDelims(opener.getNumDelims() - useDelims);
             closer.setNumDelims(closer.getNumDelims() - useDelims);

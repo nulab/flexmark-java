@@ -16,6 +16,7 @@ public class InlineParserOptions {
     final public boolean parseJekyllMacrosInUrls;
     final public boolean useHardcodedLinkAddressParser;
     final public boolean linkTextPriorityOverLinkRef;
+    final public int inlineNestingLimit;
 
     public InlineParserOptions(DataHolder options) {
         matchLookaheadFirst = Parser.MATCH_NESTED_LINK_REFS_FIRST.get(options);
@@ -31,5 +32,6 @@ public class InlineParserOptions {
         inlineDelimiterDirectionalPunctuations = Parser.INLINE_DELIMITER_DIRECTIONAL_PUNCTUATIONS.get(options);
         linksAllowMatchedParentheses = Parser.LINKS_ALLOW_MATCHED_PARENTHESES.get(options);
         linkTextPriorityOverLinkRef = Parser.LINK_TEXT_PRIORITY_OVER_LINK_REF.get(options);
+        inlineNestingLimit = Parser.INLINE_NESTING_LIMIT.get(options);
     }
 }
