@@ -15,6 +15,7 @@ import org.junit.runners.Suite;
 @Suite.SuiteClasses({
         AbstractVisitorTest.class,
         BlockNestingLimitTest.class,
+        InlineNestingLimitTest.class,
         DelimitedNodeTest.class,
         DelimiterProcessorTest.class,
         EmphasisInUndefinedReferenceTest.class,

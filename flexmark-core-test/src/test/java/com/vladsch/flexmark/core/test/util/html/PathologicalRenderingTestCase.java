@@ -55,11 +55,14 @@ public abstract class PathologicalRenderingTestCase extends RenderingTestCase {
 
     @Test
     public void nestedStrongEmphasis() {
-        // this is limited by the stack size because visitor is recursive
         x = 500;
+        // the innermost levels up to the inline nesting limit are kept, the others stay text
+        int nested = Parser.INLINE_NESTING_LIMIT.getDefaultValue() / 2;
+        int text = x - nested;
         assertRendering(
-                Strings.repeat("*a **a ", x) + "b" + Strings.repeat(" a** a*", x), "<p>" + Strings.repeat("<em>a <strong>a ", x) + "b" +
-                        Strings.repeat(" a</strong> a</em>", x) + "</p>\n");
+                Strings.repeat("*a **a ", x) + "b" + Strings.repeat(" a** a*", x), "<p>" + Strings.repeat("*a **a ", text) +
+                        Strings.repeat("<em>a <strong>a ", nested) + "b" + Strings.repeat(" a</strong> a</em>", nested) +
+                        Strings.repeat(" a** a*", text) + "</p>\n");
     }
 
     @Test

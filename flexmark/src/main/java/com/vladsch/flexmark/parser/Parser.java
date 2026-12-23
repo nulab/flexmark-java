@@ -59,6 +59,19 @@ public class Parser implements IParse {
      */
     final public static DataKey<Integer> BLOCK_NESTING_LIMIT = new DataKey<>("BLOCK_NESTING_LIMIT", 100);
 
+    /**
+     * Maximum depth of nested inline nodes (emphasis, links, images and the nodes of other delimiter processors),
+     * counted as nodes below the block. The nesting of the blocks is limited by {@link #BLOCK_NESTING_LIMIT}.
+     * <p>
+     * Delimiters and brackets which would nest deeper than this stay in the text, so the innermost levels are kept.
+     * One link or image may still wrap nodes which are as deep as the limit. Undefined references are rendered as text
+     * and are not counted, but cannot directly contain each other, so the tree is at most about twice as deep.
+     * Post processors, renderers and visitors recurse once per nesting level, so this bounds their stack use.
+     * <p>
+     * Default 100. A value of 0 or less disables the limit.
+     */
+    final public static DataKey<Integer> INLINE_NESTING_LIMIT = new DataKey<>("INLINE_NESTING_LIMIT", 100);
+
     final public static DataKey<Boolean> BLOCK_QUOTE_PARSER = new DataKey<>("BLOCK_QUOTE_PARSER", true);
     final public static DataKey<Boolean> BLOCK_QUOTE_EXTEND_TO_BLANK_LINE = new DataKey<>("BLOCK_QUOTE_EXTEND_TO_BLANK_LINE", false);
     final public static DataKey<Boolean> BLOCK_QUOTE_IGNORE_BLANK_LINE = new DataKey<>("BLOCK_QUOTE_IGNORE_BLANK_LINE", false);
